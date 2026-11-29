@@ -904,7 +904,7 @@ export function AdminLocationsTab({
 
             <div className="px-6 py-4 border-t border-[#e2e8f0] bg-[#f8fafc] flex items-center justify-between">
               <Link
-                to={`/locations/${previewLoc.slug}`}
+                to={`/cafe/${previewLoc.slug}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1b4d3e] hover:underline"

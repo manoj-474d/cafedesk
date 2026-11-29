@@ -258,7 +258,7 @@ export function PublicLayout() {
             )}
 
             <Link
-              to={settings.hero_cta_secondary_link || '/locations?nearby=1'}
+              to={settings.hero_cta_secondary_link || '/discover?nearby=1'}
               className="hidden lg:inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 rounded-xl bg-[#b45309] hover:bg-[#92400e] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
             >
               <LocateFixed className="w-3.5 h-3.5" aria-hidden="true" />
@@ -345,7 +345,7 @@ export function PublicLayout() {
             </button>
             <div className="pt-2">
               <Link
-                to={settings.hero_cta_secondary_link || '/locations?nearby=1'}
+                to={settings.hero_cta_secondary_link || '/discover?nearby=1'}
                 onClick={() => setMobileMenuOpen(false)}
                 className="flex items-center justify-center gap-2 min-h-[44px] w-full rounded-xl bg-[#b45309] hover:bg-[#92400e] text-white text-sm font-semibold"
               >
@@ -534,12 +534,19 @@ export function PublicLayout() {
             <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-[#d6cbba]">
               {[
                 { label: 'Local Guides', to: '/guides' },
+                { label: 'Cafes in Bengaluru', to: '/cafes-in-bengaluru' },
                 { label: 'Best Cafes in Bengaluru', to: '/best-cafes-in-bengaluru' },
                 { label: 'Affordable Cafes', to: '/affordable-cafes-in-bengaluru' },
                 { label: 'Tea Shops', to: '/tea-shops-in-bengaluru' },
                 { label: 'Coffee Shops', to: '/coffee-shops-in-bengaluru' },
-                { label: 'Study Cafes', to: '/study-cafes-in-bengaluru' },
-                { label: 'Work-Friendly Cafes', to: '/work-friendly-cafes-in-bengaluru' },
+                { label: 'Bakeries', to: '/bakeries-in-bengaluru' },
+                { label: 'Study-Friendly Cafes', to: '/study-friendly-cafes-in-bengaluru' },
+                { label: 'Laptop-Friendly Cafes', to: '/laptop-friendly-cafes-in-bengaluru' },
+                { label: 'Jalahalli', to: '/cafes-in-jalahalli' },
+                { label: 'Hesaraghatta', to: '/cafes-in-hesaraghatta' },
+                { label: 'Nagasandra', to: '/cafes-in-nagasandra' },
+                { label: 'Peenya', to: '/cafes-in-peenya' },
+                { label: 'Yelahanka', to: '/cafes-in-yelahanka' },
                 { label: 'Koramangala', to: '/cafes-in-koramangala' },
                 { label: 'Indiranagar', to: '/cafes-in-indiranagar' },
                 { label: 'HSR Layout', to: '/cafes-in-hsr-layout' },

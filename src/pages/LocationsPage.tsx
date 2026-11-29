@@ -1086,10 +1086,24 @@ export function LocationsPage() {
   }, [filteredLocations.length, effectiveLocations, area, parsedQuery]);
 
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://cafedesk.space';
+  const hasFilterQuery = useMemo(() => {
+    const sp = new URLSearchParams(
+      typeof window !== 'undefined' ? window.location.search : ''
+    );
+    return ['q', 'area', 'mode', 'maxPrice', 'minWifi', 'sort', 'category', 'nearby', 'live', 'view'].some(
+      (k) => Boolean(sp.get(k)?.trim())
+    );
+  }, [query, area, mode, budget, customMaxPrice, minWifi, sortBy, categoryTab, viewMode]);
+
   useDocumentMeta(settings.seo_locations_title, settings.seo_locations_description, {
     canonicalPath: '/discover',
     ogImage: settings.seo_og_image,
     allowIndexing: settings.seo_allow_indexing,
+    robots: !settings.seo_allow_indexing
+      ? 'noindex,nofollow'
+      : hasFilterQuery
+      ? 'noindex,follow'
+      : 'index,follow',
     googleSiteVerification: settings.google_site_verification,
     schemas: [
       buildBreadcrumbSchema(origin, [

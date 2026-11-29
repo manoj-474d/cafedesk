@@ -129,7 +129,7 @@ export function PricingPage() {
   const handlePlanAction = (planId: string, priceInr: number) => {
     trackAnalyticsEvent('membership_cta', { plan_id: planId, price_inr: priceInr });
     if (planId === 'free' || priceInr <= 0) {
-      if (authenticated) navigate('/locations');
+      if (authenticated) navigate('/discover');
       else navigate('/login?mode=signup');
       return;
     }

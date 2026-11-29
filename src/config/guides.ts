@@ -164,7 +164,7 @@ export const LOCAL_GUIDES: LocalGuideArticle[] = [
     relatedSeoPaths: [
       { label: 'Cafes in Koramangala', path: '/cafes-in-koramangala' },
       { label: 'Best Coffee Shops in Koramangala', path: '/best-coffee-shops-in-koramangala' },
-      { label: 'Work-Friendly Cafes in Bengaluru', path: '/work-friendly-cafes-in-bengaluru' },
+      { label: 'Laptop-Friendly Cafes in Bengaluru', path: '/laptop-friendly-cafes-in-bengaluru' },
     ],
     sections: [
       {
@@ -212,7 +212,7 @@ export const LOCAL_GUIDES: LocalGuideArticle[] = [
     relatedSeoPaths: [
       { label: 'Cafes in Indiranagar', path: '/cafes-in-indiranagar' },
       { label: 'Affordable Cafes in Indiranagar', path: '/affordable-cafes-in-indiranagar' },
-      { label: 'Study Cafes in Bengaluru', path: '/study-cafes-in-bengaluru' },
+      { label: 'Study-Friendly Cafes in Bengaluru', path: '/study-friendly-cafes-in-bengaluru' },
     ],
     sections: [
       {
@@ -293,7 +293,7 @@ export const LOCAL_GUIDES: LocalGuideArticle[] = [
       'cafe-hustle-hsr',
     ],
     relatedSeoPaths: [
-      { label: 'Study Cafes in Bengaluru', path: '/study-cafes-in-bengaluru' },
+      { label: 'Study-Friendly Cafes in Bengaluru', path: '/study-friendly-cafes-in-bengaluru' },
       { label: 'Cafes with Wi-Fi in Bengaluru', path: '/cafes-with-wifi-in-bengaluru' },
       { label: 'Cafes in Jayanagar', path: '/cafes-in-jayanagar' },
     ],
@@ -341,7 +341,7 @@ export const LOCAL_GUIDES: LocalGuideArticle[] = [
       'meet-and-perk-up-hsr',
     ],
     relatedSeoPaths: [
-      { label: 'Snacks & Bakeries in Bengaluru', path: '/snacks-and-bakeries-in-bengaluru' },
+      { label: 'Bakeries in Bengaluru', path: '/bakeries-in-bengaluru' },
       { label: 'Cafes Under ₹100', path: '/cafes-under-100-in-bengaluru' },
       { label: 'Cafes in Rajajinagar', path: '/cafes-in-rajajinagar' },
     ],
@@ -409,6 +409,245 @@ export const LOCAL_GUIDES: LocalGuideArticle[] = [
         question: 'Which Namma Metro station has the most work-friendly cafes nearby?',
         answer:
           'Indiranagar (Purple Line) and MG Road / Cubbon Park (Purple Line) offer the highest walkability to verified Wi-Fi work cafes.',
+      },
+    ],
+  },
+  {
+    slug: 'best-local-coffee-shops-in-north-bengaluru',
+    title: 'Best Local Coffee Shops in North Bengaluru (Yelahanka, Hebbal, Mathikere & Jalahalli)',
+    seoTitle: 'Best Local Coffee Shops in North Bengaluru | Cafe Desk',
+    metaDescription:
+      'Explore North Bengaluru coffee shops, filter kaapi bars & bakeries across Yelahanka, BEL Road, Mathikere, Hebbal, Jalahalli, Nagasandra & Vidyaranyapura.',
+    category: 'North Bengaluru',
+    publishedDate: '2026-10-14',
+    updatedDate: '2026-11-20',
+    readTimeMinutes: 5,
+    authorName: 'CafeDesk Editorial Team',
+    coverImage: '/src/assets/images/editorial_coffee_pour_1794976060659.jpg',
+    coverAlt: 'Freshly poured filter coffee and espresso in North Bengaluru',
+    summary:
+      'North Bengaluru commuters and students do not need to cross town to MG Road for good coffee. Map out everyday coffee bars and study tables along BEL Road, Yelahanka, Hebbal, Mathikere, and Jalahalli.',
+    featuredCafeSlugs: ['barista-yelahanka', 'the-pastry-inn-yelahanka', 'kalmane-koffees-malleshwaram'],
+    relatedSeoPaths: [
+      { label: 'Cafes in Yelahanka', path: '/cafes-in-yelahanka' },
+      { label: 'Cafes in Jalahalli', path: '/cafes-in-jalahalli' },
+      { label: 'Cafes in Hebbal', path: '/cafes-in-hebbal' },
+      { label: 'Cafes in Mathikere', path: '/cafes-in-mathikere' },
+    ],
+    sections: [
+      {
+        heading: 'BEL Road, Mathikere & Yeshwanthpur campus corridor',
+        paragraphs: [
+          'Around MS Ramaiah Institute, IISc, and BEL Road, local filter coffee counters, student snack cafes, and evening hangout spots cluster within a 10-minute radius. Neighbourhood coverage on Cafe Desk links BEL Road, Mathikere, and Jalahalli directly to Green Line Metro stops.',
+        ],
+        tips: [
+          'Use locality guides for Mathikere, BEL Road, Jalahalli, and Nagasandra to see both curated venues and local street-level discovery.',
+        ],
+      },
+      {
+        heading: 'Yelahanka, Sahakara Nagar & Hebbal Airport Road',
+        paragraphs: [
+          'Yelahanka New Town and Sahakara Nagar combine quiet residential bakeries (~₹100 avg at The Pastry Inn) with chain espresso stops like Barista Coffee (~₹250 avg) for morning work sprints before airport or outer-ring commutes.',
+        ],
+      },
+    ],
+    faqs: [
+      {
+        question: 'Which North Bengaluru localities are searchable on Cafe Desk?',
+        answer:
+          'You can browse locality pages for Jalahalli, Hesaraghatta, Nagasandra, Peenya, Dasarahalli, Vidyaranyapura, Yelahanka, Mathikere, BEL Road, Hebbal, Jakkur, and Sahakara Nagar.',
+      },
+    ],
+  },
+  {
+    slug: 'where-to-find-budget-tea-in-bengaluru',
+    title: 'Where to Find Budget Tea & Masala Chai Across Bengaluru',
+    seoTitle: 'Where to Find Budget Tea in Bengaluru (₹20–₹95) | Cafe Desk',
+    metaDescription:
+      'A neighbourhood-by-neighbourhood guide to finding ₹20–₹95 dum chai, ginger tea, and bun maska spots across Bengaluru without tourist markups.',
+    category: 'Tea & Coffee',
+    publishedDate: '2026-10-18',
+    updatedDate: '2026-11-20',
+    readTimeMinutes: 4,
+    authorName: 'CafeDesk Editorial Team',
+    coverImage: '/src/assets/images/editorial_food_brunch_1794976061253.jpg',
+    coverAlt: 'Fresh masala chai and baked snacks on a cafe counter',
+    summary:
+      'Where Bengaluru students, tech workers, and metro commuters go for ₹20–₹95 masala chai, sulaimani, and quick evening bun maska.',
+    featuredCafeSlugs: ['tea-day-banashankari', 'tea-time-ecity', 'chai-days-indiranagar', 'meet-and-perk-up-hsr'],
+    relatedSeoPaths: [
+      { label: 'Tea Shops in Bengaluru', path: '/tea-shops-in-bengaluru' },
+      { label: 'Cafes Under ₹100 in Bengaluru', path: '/cafes-under-100-in-bengaluru' },
+      { label: 'Budget Cafes in Bengaluru', path: '/budget-cafes-in-bengaluru' },
+    ],
+    sections: [
+      {
+        heading: 'How to spot high-value tea counters across neighbourhoods',
+        paragraphs: [
+          'South and East Bengaluru hubs like Banashankari, Marathahalli, Electronic City, and HSR Layout host consistent ₹20–₹55 tea shops including Tea Day, Tea Time, The Tea Factory, and Meet And Perk Up.',
+          'Even in higher-rent districts like Indiranagar, tucked-in lanes and metro-adjacent counters such as Chai Days preserve ₹94–₹150 visits with fresh ginger chai and bun maska.',
+        ],
+      },
+    ],
+    faqs: [
+      {
+        question: 'What is the average price of budget tea on Cafe Desk?',
+        answer:
+          'Plain, dum, and ginger chai at listed Bengaluru tea spots generally starts between ₹20 and ₹55, with sit-down snacks keeping the total under ₹150.',
+      },
+    ],
+  },
+  {
+    slug: 'cafes-with-charging-points-in-bengaluru',
+    title: 'Cafes with Charging Points & Wall Power Sockets in Bengaluru',
+    seoTitle: 'Cafes with Charging Points in Bengaluru | Cafe Desk',
+    metaDescription:
+      'Practical guide to finding Bengaluru cafes with confirmed charging sockets, laptop tables, and reliable Wi-Fi before carrying your charger out.',
+    category: 'Work & Study',
+    publishedDate: '2026-10-22',
+    updatedDate: '2026-11-20',
+    readTimeMinutes: 4,
+    authorName: 'CafeDesk Editorial Team',
+    coverImage: '/src/assets/images/editorial_workspace_lounge_1794976060874.jpg',
+    coverAlt: 'Laptop plugged into wall outlet beside coffee on a wooden cafe bench',
+    summary:
+      'Why plug availability matters more than fancy decor — and how to locate Bengaluru cafes that confirm wall sockets before commuting.',
+    featuredCafeSlugs: ['paper-and-pie-indiranagar', 'blue-tokai-koramangala', 'dialogues-koramangala', 'brewz-coffee-btm'],
+    relatedSeoPaths: [
+      { label: 'Cafes with Charging Points', path: '/cafes-with-charging-points-in-bengaluru' },
+      { label: 'Laptop-Friendly Cafes in Bengaluru', path: '/laptop-friendly-cafes-in-bengaluru' },
+      { label: 'Cafes with Wi-Fi in Bengaluru', path: '/cafes-with-wifi-in-bengaluru' },
+    ],
+    sections: [
+      {
+        heading: 'Checking socket availability before choosing a work cafe',
+        paragraphs: [
+          'Many aesthetic coffee shops have only one or two outlets reserved for the register. Cafe Desk tracks charging socket availability explicitly — marking confirmed sockets separately from unverified spots so you never run out of battery mid-meeting.',
+        ],
+        tips: [
+          'Arrive before 11:00 AM at popular Koramangala and Indiranagar cafes for wall-bench plugs.',
+          'Check budget laptop picks like Brewz Coffee (BTM Layout) and Cafe Medley (Koramangala) for everyday workdays.',
+        ],
+      },
+    ],
+    faqs: [
+      {
+        question: 'Can I filter exclusively for cafes with confirmed charging sockets?',
+        answer:
+          'Yes. Visit /cafes-with-charging-points-in-bengaluru or toggle Power Sockets in Discover Cafes.',
+      },
+    ],
+  },
+  {
+    slug: 'best-places-to-study-in-bengaluru',
+    title: 'Best Places to Study in Bengaluru: Quiet Cafes & Calm Reading Corners',
+    seoTitle: 'Best Places to Study in Bengaluru | Cafe Desk',
+    metaDescription:
+      'Compare quiet study cafes and affordable student reading tables in Bengaluru across Jayanagar, Koramangala, Indiranagar, JP Nagar & HSR Layout.',
+    category: 'Work & Study',
+    publishedDate: '2026-10-26',
+    updatedDate: '2026-11-20',
+    readTimeMinutes: 5,
+    authorName: 'CafeDesk Editorial Team',
+    coverImage: '/src/assets/images/editorial_workspace_lounge_1794976060874.jpg',
+    coverAlt: 'Student study corner with notebook and coffee in Bengaluru',
+    summary:
+      'From Jayanagar exam-prep tables to quiet weekday corners in Koramangala and Indiranagar, choose study spaces built for sustained focus.',
+    featuredCafeSlugs: ['dialogues-koramangala', 'katte-kulture-jayanagar', 'third-wave-jayanagar', 'cafe-hustle-hsr'],
+    relatedSeoPaths: [
+      { label: 'Study-Friendly Cafes in Bengaluru', path: '/study-friendly-cafes-in-bengaluru' },
+      { label: 'Cafes in Jayanagar', path: '/cafes-in-jayanagar' },
+      { label: 'Cafes in JP Nagar', path: '/cafes-in-jp-nagar' },
+    ],
+    sections: [
+      {
+        heading: 'Picking calm weekday acoustics and student pricing',
+        paragraphs: [
+          'Jayanagar, JP Nagar, and Basavanagudi stand out for quieter daytime study atmospheres near Green Line Metro stops. Students seeking flexible ₹180–₹250 visits can alternate between Katte Kulture, Cafe Medley, and Third Wave weekday tables.',
+        ],
+      },
+    ],
+    faqs: [
+      {
+        question: 'Which Bengaluru areas are quietest for studying in cafes?',
+        answer:
+          'Jayanagar, JP Nagar, Indiranagar 12th Main during morning hours, and HSR Sector 2 offer calmer acoustics than late-evening party hubs.',
+      },
+    ],
+  },
+  {
+    slug: 'hidden-gem-cafes-around-bengaluru',
+    title: 'Hidden Gem Cafes Around Bengaluru Beyond 100 Feet Road',
+    seoTitle: 'Hidden Gem Cafes Around Bengaluru | Cafe Desk',
+    metaDescription:
+      'Step beyond crowded flagship avenues to discover underrated neighbourhood cafes, local bakeries, and quiet reading rooms across Bengaluru.',
+    category: 'Hidden Gems',
+    publishedDate: '2026-11-02',
+    updatedDate: '2026-11-20',
+    readTimeMinutes: 5,
+    authorName: 'CafeDesk Editorial Team',
+    coverImage: '/src/assets/images/hero_cafedesk_interior_1794976059561.jpg',
+    coverAlt: 'Warm sunlit neighbourhood cafe away from main commercial traffic',
+    summary:
+      'Why residential pockets like Malleshwaram, Basavanagudi, Katte Kulture in Jayanagar, and North-West Bengaluru hide some of the city’s most relaxing tables.',
+    featuredCafeSlugs: ['katte-kulture-jayanagar', 'kalmane-koffees-malleshwaram', 'cafe-terra-indiranagar', 'cafe-medley-koramangala'],
+    relatedSeoPaths: [
+      { label: 'Cafes in Basavanagudi', path: '/cafes-in-basavanagudi' },
+      { label: 'Cafes in Malleshwaram', path: '/cafes-in-malleshwaram' },
+      { label: 'Cafes in Bengaluru', path: '/cafes-in-bengaluru' },
+    ],
+    sections: [
+      {
+        heading: 'Looking one lane off Bengaluru’s busiest corridors',
+        paragraphs: [
+          'Stepping just one cross road off main commercial strips unlocks calmer tables, lower prices, and neighbourhood regulars. Residential localities across Jayanagar, Malleshwaram, Basavanagudi, Sahakara Nagar, and Jalahalli consistently reward curious explorers.',
+        ],
+      },
+    ],
+    faqs: [
+      {
+        question: 'How does Cafe Desk discover cafes in smaller residential lanes?',
+        answer:
+          'Beyond curated listings, Cafe Desk runs locality-by-locality neighbourhood discovery across 49+ Bengaluru zones and welcomes direct owner and community submissions.',
+      },
+    ],
+  },
+  {
+    slug: 'cafes-in-jalahalli-local-discovery-guide',
+    title: 'Cafes in Jalahalli: A Local Neighbourhood Discovery Guide',
+    seoTitle: 'Cafes in Jalahalli – Local Coffee, Tea & Bakeries | Cafe Desk',
+    metaDescription:
+      'Explore cafes, filter coffee joints, tea shops, and local bakeries around Jalahalli, Jalahalli Cross, HMT Layout & Peenya in North-West Bengaluru.',
+    category: 'Neighbourhood Guides',
+    publishedDate: '2026-11-08',
+    updatedDate: '2026-11-24',
+    readTimeMinutes: 4,
+    authorName: 'CafeDesk Editorial Team',
+    coverImage: '/src/assets/images/editorial_team_meeting_1794976060148.jpg',
+    coverAlt: 'Friends catching up over tea and snacks at a neighbourhood table',
+    summary:
+      'Your guide to finding coffee shops, chai counters, and local bakeries around Jalahalli East, Jalahalli West, Jalahalli Cross, and nearby Nagasandra & Peenya.',
+    featuredCafeSlugs: ['kalmane-koffees-malleshwaram', 'coffee-grand-rajajinagar'],
+    relatedSeoPaths: [
+      { label: 'Cafes in Jalahalli', path: '/cafes-in-jalahalli' },
+      { label: 'Cafes in Nagasandra', path: '/cafes-in-nagasandra' },
+      { label: 'Cafes in Peenya', path: '/cafes-in-peenya' },
+      { label: 'Cafes in Hesaraghatta', path: '/cafes-in-hesaraghatta' },
+    ],
+    sections: [
+      {
+        heading: 'Why Jalahalli and Green Line North matter for everyday cafe discovery',
+        paragraphs: [
+          'With Jalahalli Metro Station connecting Green Line commuters toward Peenya, Yeshwanthpur, and Malleshwaram, Jalahalli East, Jalahalli West, and HMT Layout have a steady ecosystem of neighbourhood bakeries, darshini coffee stops, juice bars, and casual tea corners.',
+          'Cafe Desk tracks local places across Jalahalli, Nagasandra, Peenya, Dasarahalli, Bagalagunte, and Hesaraghatta without exaggerating unverified amenities — and lets local cafe owners claim or submit their spot directly.',
+        ],
+      },
+    ],
+    faqs: [
+      {
+        question: 'Can local cafe or bakery owners in Jalahalli list their shop on Cafe Desk?',
+        answer:
+          'Yes — local cafe, tea shop, and bakery owners in Jalahalli can submit or claim their listing through Submit a Cafe or the Owner Partner Portal.',
       },
     ],
   },

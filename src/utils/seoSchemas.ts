@@ -100,6 +100,30 @@ export function buildItemListSchema(
   };
 }
 
+export function buildCollectionPageSchema(
+  baseUrl: string,
+  path: string,
+  name: string,
+  description: string,
+  cafes: LocationItem[]
+) {
+  const canonicalUrl = toAbsoluteSeoUrl(baseUrl, path);
+  const mainEntity = buildItemListSchema(baseUrl, name, description, cafes);
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    '@id': `${canonicalUrl}#collection`,
+    url: canonicalUrl,
+    name,
+    description,
+    isPartOf: {
+      '@type': 'WebSite',
+      url: `${baseUrl.replace(/\/+$/, '')}/`,
+    },
+    ...(mainEntity ? { mainEntity } : {}),
+  };
+}
+
 export function buildCafeSchema(baseUrl: string, cafe: LocationItem) {
   // Never emit curated LocalBusiness/CafeOrCoffeeShop schema for ephemeral Google-only routes
   if (cafe.isLiveGooglePlace || !cafe.name || !cafe.address) return null;

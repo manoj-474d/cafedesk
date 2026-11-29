@@ -41,6 +41,11 @@ import type {
   PlacesApiUsageSummary,
   ScoringConfig,
   SectionOverrideMode,
+  SeoFaqItem,
+  SeoKeywordMappingRecord,
+  SeoPageOverrideRecord,
+  SeoPageType,
+  SeoRedirectRecord,
   SiteSettings,
   TestimonialItem,
 } from '../src/types/cms.ts';
@@ -349,9 +354,9 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
     },
   ],
 
-  seo_home_title: 'Cafe Desk – Find Your Perfect Cafe in Bengaluru',
+  seo_home_title: 'CafeDesk – Discover Best Cafes in Bengaluru | Affordable Cafes Near You',
   seo_home_description:
-    "Discover Bengaluru cafes for affordable tea & coffee (₹50–₹300), bakery snacks, studying, meetings, and laptop work across Indiranagar, Koramangala, Banashankari, Malleshwaram & more.",
+    'Discover cafes in Bengaluru with CafeDesk. Explore affordable cafes, coffee shops, tea spots, menus, laptop-friendly spaces, Wi-Fi facilities and nearby places.',
   seo_locations_title: 'Explore Bengaluru Cafes & Interactive Map | Cafe Desk',
   seo_locations_description:
     'Explore Bengaluru cafes by locality, live distance, budget (₹50–₹500+), tea & snacks, Wi-Fi, charging sockets, and official cafe websites.',
@@ -1093,6 +1098,45 @@ export function getDb(): DatabaseSync {
       error_message TEXT NOT NULL DEFAULT '',
       created_at INTEGER NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS seo_page_overrides (
+      path TEXT PRIMARY KEY,
+      page_type TEXT NOT NULL DEFAULT 'static',
+      seo_title TEXT NOT NULL DEFAULT '',
+      meta_description TEXT NOT NULL DEFAULT '',
+      canonical_url TEXT NOT NULL DEFAULT '',
+      robots_directive TEXT NOT NULL DEFAULT 'index,follow',
+      h1_override TEXT NOT NULL DEFAULT '',
+      intro_copy TEXT NOT NULL DEFAULT '',
+      faqs_json TEXT NOT NULL DEFAULT '[]',
+      include_in_sitemap INTEGER NOT NULL DEFAULT 1,
+      target_keyword TEXT NOT NULL DEFAULT '',
+      search_intent_group TEXT NOT NULL DEFAULT '',
+      published INTEGER NOT NULL DEFAULT 1,
+      updated_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS seo_redirects (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      source_path TEXT NOT NULL UNIQUE,
+      target_path TEXT NOT NULL,
+      status_code INTEGER NOT NULL DEFAULT 301,
+      active INTEGER NOT NULL DEFAULT 1,
+      hit_count INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS seo_keyword_mappings (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      keyword TEXT NOT NULL UNIQUE,
+      intent_group TEXT NOT NULL,
+      target_path TEXT NOT NULL,
+      notes TEXT NOT NULL DEFAULT '',
+      gsc_clicks INTEGER,
+      gsc_impressions INTEGER,
+      gsc_position REAL,
+      updated_at INTEGER NOT NULL
+    );
   `);
 
   // Non-destructive column migrations for pre-existing database files
@@ -1595,8 +1639,28 @@ export function getDb(): DatabaseSync {
       DEFAULT_SITE_SETTINGS.seo_home_title,
     ],
     [
+      'seo_home_title',
+      'Cafe Desk – Find Your Perfect Cafe in Bengaluru',
+      DEFAULT_SITE_SETTINGS.seo_home_title,
+    ],
+    [
+      'seo_home_title',
+      'CafeDesk – Find your desk, find your cafe in Bengaluru',
+      DEFAULT_SITE_SETTINGS.seo_home_title,
+    ],
+    [
       'seo_home_description',
       "Discover Bengaluru's Wi-Fi cafes across Indiranagar, Koramangala, HSR Layout, Whitefield, Jayanagar & more. Find your next coffee, workspace, or study spot.",
+      DEFAULT_SITE_SETTINGS.seo_home_description,
+    ],
+    [
+      'seo_home_description',
+      'Verified work and study-friendly cafes in Bengaluru with real WiFi speeds, plug points, noise levels, and cost details.',
+      DEFAULT_SITE_SETTINGS.seo_home_description,
+    ],
+    [
+      'seo_home_description',
+      'Discover Bengaluru cafes for affordable tea & coffee (₹50–₹300), bakery snacks, studying, meetings, and laptop work across Indiranagar, Koramangala, Banashankari, Malleshwaram & more.',
       DEFAULT_SITE_SETTINGS.seo_home_description,
     ],
     [
@@ -1605,9 +1669,24 @@ export function getDb(): DatabaseSync {
       DEFAULT_SITE_SETTINGS.seo_locations_title,
     ],
     [
+      'seo_locations_title',
+      'All Locations – Verified Work Cafes | CafeDesk',
+      DEFAULT_SITE_SETTINGS.seo_locations_title,
+    ],
+    [
       'seo_locations_description',
       'Explore Bengaluru Wi-Fi cafes by locality, live distance, budget (Under ₹200–₹500+), charging sockets, and official cafe websites.',
       DEFAULT_SITE_SETTINGS.seo_locations_description,
+    ],
+    [
+      'seo_locations_description',
+      'Filter work and study cafes by city, neighbourhood, WiFi Mbps, power sockets, noise level, and opening hours.',
+      DEFAULT_SITE_SETTINGS.seo_locations_description,
+    ],
+    [
+      'seo_about_title',
+      'About Us, Services & FAQs – CafeDesk',
+      DEFAULT_SITE_SETTINGS.seo_about_title,
     ],
     [
       'seo_about_description',
@@ -2000,6 +2079,54 @@ export function getDb(): DatabaseSync {
 
   // Purge any transient Places cache entries past 24h TTL on startup
   db.prepare('DELETE FROM places_transient_cache WHERE expires_at <= ?').run(now);
+
+  // Seed canonical SEO 301 redirects & initial Keyword-to-Page Strategy Matrix (non-destructive)
+  const insertRedirect = db.prepare(
+    `INSERT OR IGNORE INTO seo_redirects (source_path, target_path, status_code, active, hit_count, created_at)
+     VALUES (?, ?, 301, 1, 0, ?)`
+  );
+  const seedRedirects: Array<[string, string]> = [
+    ['/snacks-and-bakeries-in-bengaluru', '/bakeries-in-bengaluru'],
+    ['/work-friendly-cafes-in-bengaluru', '/laptop-friendly-cafes-in-bengaluru'],
+    ['/study-cafes-in-bengaluru', '/study-friendly-cafes-in-bengaluru'],
+    ['/locations', '/discover'],
+  ];
+  for (const [src, tgt] of seedRedirects) {
+    insertRedirect.run(src, tgt, now);
+  }
+
+  const insertKw = db.prepare(
+    `INSERT OR IGNORE INTO seo_keyword_mappings (keyword, intent_group, target_path, notes, updated_at)
+     VALUES (?, ?, ?, ?, ?)`
+  );
+  const seedKeywords: Array<[string, string, string, string]> = [
+    ['cafes in bengaluru', 'Group A – General Cafe Discovery', '/', 'Homepage primary Bengaluru discovery target'],
+    ['best cafes in bengaluru', 'Group A – General Cafe Discovery', '/best-cafes-in-bengaluru', 'City-wide curated showcase page'],
+    ['best cafes in bangalore', 'Group A – General Cafe Discovery', '/best-cafes-in-bengaluru', 'Bangalore synonym covered naturally on /best-cafes-in-bengaluru'],
+    ['best cafe near me', 'Group A – General Cafe Discovery', '/discover', 'Interactive Near Me GPS & locality explorer'],
+    ['cafe near me', 'Group A – General Cafe Discovery', '/cafes-in-bengaluru', 'City + locality hub with near-me trigger'],
+    ['affordable cafes in bengaluru', 'Group B – Budget & Affordable', '/affordable-cafes-in-bengaluru', 'Primary ₹50–₹250 affordable cafe hub'],
+    ['budget cafes in bengaluru', 'Group B – Budget & Affordable', '/budget-cafes-in-bengaluru', 'Dedicated budget cafes guide & price bands'],
+    ['cheap cafes near me', 'Group B – Budget & Affordable', '/cafes-under-100-in-bengaluru', 'Ultra-budget ₹50–₹100 chai & snack picks'],
+    ['cafes under 200 in bengaluru', 'Group B – Budget & Affordable', '/cafes-under-200-in-bengaluru', 'Sub-₹200 study & coffee spots'],
+    ['cafes with wifi in bengaluru', 'Group C – Workspace & Wi-Fi', '/cafes-with-wifi-in-bengaluru', 'Confirmed Wi-Fi filter landing page'],
+    ['laptop friendly cafes in bengaluru', 'Group C – Workspace & Wi-Fi', '/laptop-friendly-cafes-in-bengaluru', 'Primary remote-work desk hub'],
+    ['study friendly cafes in bengaluru', 'Group C – Workspace & Wi-Fi', '/study-friendly-cafes-in-bengaluru', 'Quiet study & exam prep hub'],
+    ['cafes with charging points in bengaluru', 'Group C – Workspace & Wi-Fi', '/cafes-with-charging-points-in-bengaluru', 'Power socket verified hub'],
+    ['cafes in jalahalli', 'Group D – Local & Neighbourhood', '/cafes-in-jalahalli', 'North Bengaluru locality hub'],
+    ['cafes in hesaraghatta', 'Group D – Local & Neighbourhood', '/cafes-in-hesaraghatta', 'North Bengaluru locality hub'],
+    ['cafes in nagasandra', 'Group D – Local & Neighbourhood', '/cafes-in-nagasandra', 'North Bengaluru locality hub'],
+    ['cafes in peenya', 'Group D – Local & Neighbourhood', '/cafes-in-peenya', 'North Bengaluru locality hub'],
+    ['cafes in koramangala', 'Group D – Local & Neighbourhood', '/cafes-in-koramangala', 'South Bengaluru locality hub'],
+    ['cafes in indiranagar', 'Group D – Local & Neighbourhood', '/cafes-in-indiranagar', 'East Bengaluru locality hub'],
+    ['coffee shops in bengaluru', 'Group E – Food & Beverages', '/coffee-shops-in-bengaluru', 'Specialty roasters & filter kaapi hub'],
+    ['tea shops in bengaluru', 'Group E – Food & Beverages', '/tea-shops-in-bengaluru', 'Chai cafes & dum tea stops'],
+    ['bakeries in bengaluru', 'Group E – Food & Beverages', '/bakeries-in-bengaluru', 'Iyengar bakeries, bakehouses & snacks'],
+    ['juice shops in bengaluru', 'Group E – Food & Beverages', '/juice-shops-in-bengaluru', 'Coolers, cold brews & fresh juice bars'],
+  ];
+  for (const [kw, grp, tgt, notes] of seedKeywords) {
+    insertKw.run(kw, grp, tgt, notes, now);
+  }
 
   dbInstance = db;
   return db;
@@ -3234,6 +3361,348 @@ export function listDiscoveryJobLogsFromDb(limit = 40): DiscoveryJobLogRecord[] 
     created_at: Number(r.created_at ?? 0),
   }));
 }
+
+// ============================================================================
+// SEO Control Centre DB Helpers (Overrides, Redirects, Keyword Matrix)
+// ============================================================================
+
+export function normalizeSeoPath(rawPath: string): string {
+  const trimmed = String(rawPath || '').trim().split(/[?#]/)[0] || '/';
+  const withSlash = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  if (withSlash === '/') return '/';
+  return withSlash.replace(/\/+$/, '').toLowerCase() || '/';
+}
+
+function mapSeoOverrideRow(r: Record<string, unknown>): SeoPageOverrideRecord {
+  const rawType = String(r.page_type || 'static');
+  const pageType: SeoPageType = (
+    ['static', 'intent', 'locality', 'combo', 'cafe', 'guide'].includes(rawType)
+      ? rawType
+      : 'static'
+  ) as SeoPageType;
+  const rawRobots = String(r.robots_directive || 'index,follow');
+  const robotsDirective = (
+    ['index,follow', 'noindex,follow', 'noindex,nofollow'].includes(rawRobots)
+      ? rawRobots
+      : 'index,follow'
+  ) as SeoPageOverrideRecord['robots_directive'];
+
+  return {
+    path: String(r.path),
+    page_type: pageType,
+    seo_title: String(r.seo_title || ''),
+    meta_description: String(r.meta_description || ''),
+    canonical_url: String(r.canonical_url || ''),
+    robots_directive: robotsDirective,
+    h1_override: String(r.h1_override || ''),
+    intro_copy: String(r.intro_copy || ''),
+    faqs: safeParseJson<SeoFaqItem[]>(r.faqs_json, []),
+    include_in_sitemap: Boolean(r.include_in_sitemap ?? 1),
+    target_keyword: String(r.target_keyword || ''),
+    search_intent_group: String(r.search_intent_group || ''),
+    published: Boolean(r.published ?? 1),
+    updated_at: Number(r.updated_at ?? 0),
+  };
+}
+
+export function listSeoOverridesFromDb(): SeoPageOverrideRecord[] {
+  const db = getDb();
+  const rows = db
+    .prepare('SELECT * FROM seo_page_overrides ORDER BY updated_at DESC, path ASC')
+    .all() as Array<Record<string, unknown>>;
+  return rows.map(mapSeoOverrideRow);
+}
+
+export function getSeoOverrideByPathFromDb(rawPath: string): SeoPageOverrideRecord | null {
+  const db = getDb();
+  const clean = normalizeSeoPath(rawPath);
+  const row = db.prepare('SELECT * FROM seo_page_overrides WHERE path = ?').get(clean) as
+    | Record<string, unknown>
+    | undefined;
+  return row ? mapSeoOverrideRow(row) : null;
+}
+
+export function upsertSeoOverrideInDb(input: {
+  path: string;
+  page_type?: SeoPageType;
+  seo_title?: string;
+  meta_description?: string;
+  canonical_url?: string;
+  robots_directive?: SeoPageOverrideRecord['robots_directive'];
+  h1_override?: string;
+  intro_copy?: string;
+  faqs?: SeoFaqItem[];
+  include_in_sitemap?: boolean;
+  target_keyword?: string;
+  search_intent_group?: string;
+  published?: boolean;
+}): SeoPageOverrideRecord {
+  const db = getDb();
+  const cleanPath = normalizeSeoPath(input.path);
+  const now = Date.now();
+  const pageType: SeoPageType = (
+    ['static', 'intent', 'locality', 'combo', 'cafe', 'guide'].includes(String(input.page_type))
+      ? input.page_type
+      : 'static'
+  ) as SeoPageType;
+  const robots = (
+    ['index,follow', 'noindex,follow', 'noindex,nofollow'].includes(String(input.robots_directive))
+      ? input.robots_directive
+      : 'index,follow'
+  ) as SeoPageOverrideRecord['robots_directive'];
+  const faqsJson = JSON.stringify(
+    (input.faqs ?? [])
+      .filter((f) => f && f.question?.trim() && f.answer?.trim())
+      .slice(0, 10)
+  );
+
+  db.prepare(
+    `INSERT INTO seo_page_overrides (
+      path, page_type, seo_title, meta_description, canonical_url, robots_directive,
+      h1_override, intro_copy, faqs_json, include_in_sitemap, target_keyword,
+      search_intent_group, published, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(path) DO UPDATE SET
+      page_type = excluded.page_type,
+      seo_title = excluded.seo_title,
+      meta_description = excluded.meta_description,
+      canonical_url = excluded.canonical_url,
+      robots_directive = excluded.robots_directive,
+      h1_override = excluded.h1_override,
+      intro_copy = excluded.intro_copy,
+      faqs_json = excluded.faqs_json,
+      include_in_sitemap = excluded.include_in_sitemap,
+      target_keyword = excluded.target_keyword,
+      search_intent_group = excluded.search_intent_group,
+      published = excluded.published,
+      updated_at = excluded.updated_at`
+  ).run(
+    cleanPath,
+    pageType,
+    String(input.seo_title || '').trim().slice(0, 180),
+    String(input.meta_description || '').trim().slice(0, 320),
+    String(input.canonical_url || '').trim().slice(0, 260),
+    robots,
+    String(input.h1_override || '').trim().slice(0, 180),
+    String(input.intro_copy || '').trim().slice(0, 2000),
+    faqsJson,
+    input.include_in_sitemap === false ? 0 : 1,
+    String(input.target_keyword || '').trim().slice(0, 140),
+    String(input.search_intent_group || '').trim().slice(0, 100),
+    input.published === false ? 0 : 1,
+    now
+  );
+
+  return getSeoOverrideByPathFromDb(cleanPath)!;
+}
+
+export function deleteSeoOverrideFromDb(rawPath: string): boolean {
+  const db = getDb();
+  const clean = normalizeSeoPath(rawPath);
+  const res = db.prepare('DELETE FROM seo_page_overrides WHERE path = ?').run(clean);
+  return Number(res.changes ?? 0) > 0;
+}
+
+export function listSeoRedirectsFromDb(): SeoRedirectRecord[] {
+  const db = getDb();
+  const rows = db
+    .prepare('SELECT * FROM seo_redirects ORDER BY active DESC, id DESC')
+    .all() as Array<Record<string, unknown>>;
+  return rows.map((r) => ({
+    id: Number(r.id),
+    source_path: String(r.source_path),
+    target_path: String(r.target_path),
+    status_code: Number(r.status_code) === 302 ? 302 : 301,
+    active: Boolean(r.active ?? 1),
+    hit_count: Number(r.hit_count ?? 0),
+    created_at: Number(r.created_at ?? 0),
+  }));
+}
+
+export function getActiveSeoRedirectFromDb(rawPath: string): SeoRedirectRecord | null {
+  const db = getDb();
+  const clean = normalizeSeoPath(rawPath);
+  const row = db
+    .prepare('SELECT * FROM seo_redirects WHERE source_path = ? AND active = 1')
+    .get(clean) as Record<string, unknown> | undefined;
+  if (!row) return null;
+  return {
+    id: Number(row.id),
+    source_path: String(row.source_path),
+    target_path: String(row.target_path),
+    status_code: Number(row.status_code) === 302 ? 302 : 301,
+    active: true,
+    hit_count: Number(row.hit_count ?? 0),
+    created_at: Number(row.created_at ?? 0),
+  };
+}
+
+export function incrementRedirectHitInDb(id: number): void {
+  try {
+    getDb().prepare('UPDATE seo_redirects SET hit_count = hit_count + 1 WHERE id = ?').run(id);
+  } catch {
+    // Non-blocking telemetry
+  }
+}
+
+export function createSeoRedirectInDb(input: {
+  source_path: string;
+  target_path: string;
+  status_code?: number;
+  active?: boolean;
+}): SeoRedirectRecord {
+  const db = getDb();
+  const src = normalizeSeoPath(input.source_path);
+  const rawTarget = String(input.target_path || '').trim();
+  const tgt = rawTarget.startsWith('/') ? normalizeSeoPath(rawTarget) : rawTarget;
+  const code = Number(input.status_code) === 302 ? 302 : 301;
+  const now = Date.now();
+  db.prepare(
+    `INSERT INTO seo_redirects (source_path, target_path, status_code, active, hit_count, created_at)
+     VALUES (?, ?, ?, ?, 0, ?)
+     ON CONFLICT(source_path) DO UPDATE SET
+       target_path = excluded.target_path,
+       status_code = excluded.status_code,
+       active = excluded.active`
+  ).run(src, tgt, code, input.active === false ? 0 : 1, now);
+  const saved = db.prepare('SELECT * FROM seo_redirects WHERE source_path = ?').get(src) as Record<
+    string,
+    unknown
+  >;
+  return {
+    id: Number(saved.id),
+    source_path: String(saved.source_path),
+    target_path: String(saved.target_path),
+    status_code: Number(saved.status_code) === 302 ? 302 : 301,
+    active: Boolean(saved.active ?? 1),
+    hit_count: Number(saved.hit_count ?? 0),
+    created_at: Number(saved.created_at ?? 0),
+  };
+}
+
+export function deleteSeoRedirectFromDb(id: number): boolean {
+  const res = getDb().prepare('DELETE FROM seo_redirects WHERE id = ?').run(id);
+  return Number(res.changes ?? 0) > 0;
+}
+
+export function listSeoKeywordsFromDb(): SeoKeywordMappingRecord[] {
+  const db = getDb();
+  const rows = db
+    .prepare('SELECT * FROM seo_keyword_mappings ORDER BY intent_group ASC, keyword ASC')
+    .all() as Array<Record<string, unknown>>;
+  return rows.map((r) => ({
+    id: Number(r.id),
+    keyword: String(r.keyword),
+    intent_group: String(r.intent_group),
+    target_path: String(r.target_path),
+    notes: String(r.notes || ''),
+    gsc_clicks: r.gsc_clicks !== null && r.gsc_clicks !== undefined ? Number(r.gsc_clicks) : null,
+    gsc_impressions:
+      r.gsc_impressions !== null && r.gsc_impressions !== undefined
+        ? Number(r.gsc_impressions)
+        : null,
+    gsc_position:
+      r.gsc_position !== null && r.gsc_position !== undefined ? Number(r.gsc_position) : null,
+    updated_at: Number(r.updated_at ?? 0),
+  }));
+}
+
+export function upsertSeoKeywordInDb(input: {
+  id?: number;
+  keyword: string;
+  intent_group: string;
+  target_path: string;
+  notes?: string;
+  gsc_clicks?: number | null;
+  gsc_impressions?: number | null;
+  gsc_position?: number | null;
+}): SeoKeywordMappingRecord {
+  const db = getDb();
+  const now = Date.now();
+  const kw = String(input.keyword || '').trim().toLowerCase().slice(0, 140);
+  const group = String(input.intent_group || 'General').trim().slice(0, 100);
+  const targetPath = normalizeSeoPath(input.target_path || '/');
+  const notes = String(input.notes || '').trim().slice(0, 300);
+
+  if (input.id) {
+    db.prepare(
+      `UPDATE seo_keyword_mappings
+       SET keyword = ?, intent_group = ?, target_path = ?, notes = ?,
+           gsc_clicks = ?, gsc_impressions = ?, gsc_position = ?, updated_at = ?
+       WHERE id = ?`
+    ).run(
+      kw,
+      group,
+      targetPath,
+      notes,
+      input.gsc_clicks ?? null,
+      input.gsc_impressions ?? null,
+      input.gsc_position ?? null,
+      now,
+      input.id
+    );
+    const row = db.prepare('SELECT * FROM seo_keyword_mappings WHERE id = ?').get(input.id) as Record<
+      string,
+      unknown
+    >;
+    return {
+      id: Number(row.id),
+      keyword: String(row.keyword),
+      intent_group: String(row.intent_group),
+      target_path: String(row.target_path),
+      notes: String(row.notes || ''),
+      gsc_clicks: row.gsc_clicks !== null ? Number(row.gsc_clicks) : null,
+      gsc_impressions: row.gsc_impressions !== null ? Number(row.gsc_impressions) : null,
+      gsc_position: row.gsc_position !== null ? Number(row.gsc_position) : null,
+      updated_at: Number(row.updated_at ?? 0),
+    };
+  }
+
+  db.prepare(
+    `INSERT INTO seo_keyword_mappings
+      (keyword, intent_group, target_path, notes, gsc_clicks, gsc_impressions, gsc_position, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(keyword) DO UPDATE SET
+       intent_group = excluded.intent_group,
+       target_path = excluded.target_path,
+       notes = excluded.notes,
+       gsc_clicks = COALESCE(excluded.gsc_clicks, seo_keyword_mappings.gsc_clicks),
+       gsc_impressions = COALESCE(excluded.gsc_impressions, seo_keyword_mappings.gsc_impressions),
+       gsc_position = COALESCE(excluded.gsc_position, seo_keyword_mappings.gsc_position),
+       updated_at = excluded.updated_at`
+  ).run(
+    kw,
+    group,
+    targetPath,
+    notes,
+    input.gsc_clicks ?? null,
+    input.gsc_impressions ?? null,
+    input.gsc_position ?? null,
+    now
+  );
+
+  const saved = db.prepare('SELECT * FROM seo_keyword_mappings WHERE keyword = ?').get(kw) as Record<
+    string,
+    unknown
+  >;
+  return {
+    id: Number(saved.id),
+    keyword: String(saved.keyword),
+    intent_group: String(saved.intent_group),
+    target_path: String(saved.target_path),
+    notes: String(saved.notes || ''),
+    gsc_clicks: saved.gsc_clicks !== null ? Number(saved.gsc_clicks) : null,
+    gsc_impressions: saved.gsc_impressions !== null ? Number(saved.gsc_impressions) : null,
+    gsc_position: saved.gsc_position !== null ? Number(saved.gsc_position) : null,
+    updated_at: Number(saved.updated_at ?? 0),
+  };
+}
+
+export function deleteSeoKeywordFromDb(id: number): boolean {
+  const res = getDb().prepare('DELETE FROM seo_keyword_mappings WHERE id = ?').run(id);
+  return Number(res.changes ?? 0) > 0;
+}
+
 
 
 

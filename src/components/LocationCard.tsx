@@ -154,7 +154,7 @@ export function LocationCard({
   };
 
   const handleShare = async () => {
-    const shareUrl = `${window.location.origin}/locations/${encodeURIComponent(loc.slug)}`;
+    const shareUrl = `${window.location.origin}/cafe/${encodeURIComponent(loc.slug || loc.id)}`;
     const shareData = {
       title: `${loc.name} · Cafe Desk`,
       text: `Check out ${loc.name} in ${loc.area}, Bengaluru on Cafe Desk.`,

@@ -467,6 +467,7 @@ export function useDocumentMeta(
   options?: {
     ogImage?: string;
     allowIndexing?: boolean;
+    robots?: 'index,follow' | 'noindex,follow' | 'noindex,nofollow';
     canonicalPath?: string;
     ogType?: 'website' | 'article' | 'place';
     schemas?: Array<Record<string, unknown> | null | undefined>;
@@ -520,11 +521,10 @@ export function useDocumentMeta(
       setOrCreateMeta('name', 'twitter:image', absImg);
     }
 
-    setOrCreateMeta(
-      'name',
-      'robots',
-      options?.allowIndexing === false ? 'noindex,nofollow' : 'index,follow'
-    );
+    const robotsDirective =
+      options?.robots ||
+      (options?.allowIndexing === false ? 'noindex,nofollow' : 'index,follow');
+    setOrCreateMeta('name', 'robots', robotsDirective);
 
     if (options?.googleSiteVerification?.trim()) {
       setOrCreateMeta('name', 'google-site-verification', options.googleSiteVerification.trim());
@@ -548,6 +548,7 @@ export function useDocumentMeta(
     description,
     options?.ogImage,
     options?.allowIndexing,
+    options?.robots,
     options?.canonicalPath,
     options?.ogType,
     options?.googleSiteVerification,
@@ -567,17 +568,14 @@ export function stripInlineRupeePrice(text: string): string {
 }
 
 /**
- * Returns the canonical cafe detail route (/cafe/:slug), or redirects guests to /login?next=...
+ * Returns the canonical cafe detail route (/cafe/:slug) so guests and crawlers can always open published cafe pages.
  */
-export function getCafeDetailRoute(slugOrKey: string, authenticated?: boolean): string {
+export function getCafeDetailRoute(slugOrKey: string, _authenticated?: boolean): string {
   const normalized = slugOrKey.startsWith('/cafe/')
     ? slugOrKey
     : slugOrKey.startsWith('/locations/')
     ? slugOrKey.replace(/^\/locations\//, '/cafe/')
     : `/cafe/${slugOrKey}`;
-  if (authenticated === false) {
-    return `/login?next=${encodeURIComponent(normalized)}`;
-  }
   return normalized;
 }
 

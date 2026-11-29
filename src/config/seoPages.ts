@@ -1,5 +1,6 @@
 import type { LocationItem } from '../types/cms';
 import { isFamilyFriendlyCafe } from '../utils/cafeRecommendations';
+import { findStaticLocalityMatch, slugifyLocalityName } from './localities';
 
 export interface SeoPageFaq {
   question: string;
@@ -45,6 +46,44 @@ export const LOCAL_SEO_PAGES: SeoLandingPageDef[] = [
   // BENGALURU CATEGORY, WORKSPACE & BUDGET LANDING PAGES
   // =========================================================================
   {
+    slug: 'cafes-in-bengaluru',
+    path: '/cafes-in-bengaluru',
+    group: 'category',
+    title: 'Cafes in Bengaluru – Coffee, Tea, Bakeries & Wi-Fi | Cafe Desk',
+    metaDescription:
+      'Explore cafes in Bengaluru across Indiranagar, Koramangala, Jalahalli, Yelahanka, Jayanagar & Whitefield with menus, prices, Wi-Fi and maps.',
+    h1: 'Cafes in Bengaluru Across Every Neighbourhood',
+    kicker: 'Bengaluru Citywide Directory',
+    intro:
+      'Discover coffee shops, tea corners, neighbourhood bakeries, and laptop-friendly workspaces across North, South, East, West, Central, and Outer Bengaluru. Compare average per-person budgets, seating suitability, and verified Google Maps locations.',
+    highlights: [
+      'Covers 49+ Bengaluru neighbourhoods including Koramangala, Indiranagar, Jayanagar, Jalahalli, Hesaraghatta, Nagasandra, Peenya, and Whitefield.',
+      'Combines verified curated cafes with discovered neighbourhood tea, coffee, bakery, and juice businesses.',
+      'Honest amenity reporting: Wi-Fi, sockets, and pricing details clearly separated from unverified spots.',
+    ],
+    categoryFilter: 'all',
+    liveSearchQuery: 'cafes coffee tea bakeries in bengaluru',
+    relatedSlugs: [
+      'best-cafes-in-bengaluru',
+      'affordable-cafes-in-bengaluru',
+      'budget-cafes-in-bengaluru',
+      'coffee-shops-in-bengaluru',
+      'tea-shops-in-bengaluru',
+    ],
+    faqs: [
+      {
+        question: 'Which Bengaluru localities are covered on Cafe Desk?',
+        answer:
+          'Cafe Desk covers central, south, east, west, north, and outer Bengaluru neighbourhoods — from Koramangala and Indiranagar to Jalahalli, Peenya, Nagasandra, Hesaraghatta, Yelahanka, and Electronic City.',
+      },
+      {
+        question: 'Can I compare affordable tea shops alongside work cafes?',
+        answer:
+          'Yes. Listings span ₹50–₹150 neighbourhood chai and bakery stops through ₹200–₹450 specialty coffeehouses and quiet study cafes.',
+      },
+    ],
+  },
+  {
     slug: 'best-cafes-in-bengaluru',
     path: '/best-cafes-in-bengaluru',
     group: 'category',
@@ -56,16 +95,17 @@ export const LOCAL_SEO_PAGES: SeoLandingPageDef[] = [
     intro:
       'From specialty roasters with confirmed Wi-Fi in Indiranagar and Koramangala to affordable neighbourhood chai and filter kaapi stops across Jayanagar and Malleshwaram, browse Bengaluru cafes with honest amenity data and real Google Maps directions.',
     highlights: [
-      'Covers 18 Bengaluru neighbourhoods including Indiranagar, Koramangala, HSR Layout, Whitefield, Jayanagar & MG Road.',
+      'Covers 49+ Bengaluru neighbourhoods including Indiranagar, Koramangala, HSR Layout, Whitefield, Jayanagar, MG Road & North Bengaluru.',
       'Verified Wi-Fi availability and laptop suitability clearly separated from unverified casual spots.',
       'Direct links to cafe websites, menus, Instagram, and turn-by-turn Google Maps routes.',
     ],
     categoryFilter: 'all',
     liveSearchQuery: 'best cafes in bengaluru',
     relatedSlugs: [
+      'cafes-in-bengaluru',
       'affordable-cafes-in-bengaluru',
-      'work-friendly-cafes-in-bengaluru',
-      'study-cafes-in-bengaluru',
+      'laptop-friendly-cafes-in-bengaluru',
+      'study-friendly-cafes-in-bengaluru',
       'cafes-in-koramangala',
       'cafes-in-indiranagar',
     ],
@@ -107,6 +147,7 @@ export const LOCAL_SEO_PAGES: SeoLandingPageDef[] = [
     maxAvgCost: 250,
     liveSearchQuery: 'affordable budget cafes in bengaluru',
     relatedSlugs: [
+      'budget-cafes-in-bengaluru',
       'cafes-under-100-in-bengaluru',
       'cafes-under-200-in-bengaluru',
       'budget-coffee-shops-in-bengaluru',
@@ -132,6 +173,39 @@ export const LOCAL_SEO_PAGES: SeoLandingPageDef[] = [
     ],
   },
   {
+    slug: 'budget-cafes-in-bengaluru',
+    path: '/budget-cafes-in-bengaluru',
+    group: 'budget',
+    title: 'Budget Cafes in Bengaluru – Student & Daily Hangouts | Cafe Desk',
+    metaDescription:
+      'Find budget cafes in Bengaluru tailored for daily college breaks, ₹100–₹220 coffee and snacks, and value study seating across neighbourhoods.',
+    h1: 'Budget Cafes in Bengaluru for Students & Daily Coffee Runs',
+    kicker: 'Daily Value Picks',
+    intro:
+      'Built for daily regulars, college students, and cost-conscious freelancers across Bengaluru. Compare budget-friendly coffeehouses, chai counters, and bakery hangouts averaging ₹220 or less per visit with honest seating and Wi-Fi transparency.',
+    highlights: [
+      'Focuses on verified ₹100–₹220 per-person sit-down and counter cafes.',
+      'Includes student hubs in BTM Layout, Banashankari, Vijayanagar, Malleshwaram, Basavanagudi, and Yelahanka.',
+      'Compare coffee/tea starting prices before choosing your daily hangout.',
+    ],
+    categoryFilter: 'budget',
+    maxAvgCost: 220,
+    liveSearchQuery: 'budget cafes students bengaluru',
+    relatedSlugs: [
+      'affordable-cafes-in-bengaluru',
+      'cafes-under-100-in-bengaluru',
+      'cafes-under-200-in-bengaluru',
+      'budget-coffee-shops-in-bengaluru',
+    ],
+    faqs: [
+      {
+        question: 'How is this different from specialty cafes in Bengaluru?',
+        answer:
+          'Budget cafes keep per-person bills around ₹100–₹220 with accessible filter coffee, masala chai, puffs, and student-friendly menus rather than ₹350+ plated brunch dishes.',
+      },
+    ],
+  },
+  {
     slug: 'cafes-under-100-in-bengaluru',
     path: '/cafes-under-100-in-bengaluru',
     group: 'budget',
@@ -153,7 +227,7 @@ export const LOCAL_SEO_PAGES: SeoLandingPageDef[] = [
     relatedSlugs: [
       'cafes-under-200-in-bengaluru',
       'tea-shops-in-bengaluru',
-      'snacks-and-bakeries-in-bengaluru',
+      'bakeries-in-bengaluru',
       'affordable-cafes-in-bengaluru',
     ],
     faqs: [
@@ -267,7 +341,7 @@ export const LOCAL_SEO_PAGES: SeoLandingPageDef[] = [
       'best-coffee-shops-in-koramangala',
       'cafes-in-indiranagar',
       'budget-coffee-shops-in-bengaluru',
-      'work-friendly-cafes-in-bengaluru',
+      'laptop-friendly-cafes-in-bengaluru',
     ],
     faqs: [
       {
@@ -302,7 +376,7 @@ export const LOCAL_SEO_PAGES: SeoLandingPageDef[] = [
     liveSearchQuery: 'tea shops chai cafes in bengaluru',
     relatedSlugs: [
       'cafes-under-100-in-bengaluru',
-      'snacks-and-bakeries-in-bengaluru',
+      'bakeries-in-bengaluru',
       'cafes-in-marathahalli',
       'cafes-in-electronic-city',
     ],
@@ -320,13 +394,13 @@ export const LOCAL_SEO_PAGES: SeoLandingPageDef[] = [
     ],
   },
   {
-    slug: 'snacks-and-bakeries-in-bengaluru',
-    path: '/snacks-and-bakeries-in-bengaluru',
+    slug: 'bakeries-in-bengaluru',
+    path: '/bakeries-in-bengaluru',
     group: 'category',
-    title: 'Snacks & Bakery Cafes in Bengaluru – Puffs, Buns & Pastries | Cafe Desk',
+    title: 'Bakeries & Snack Cafes in Bengaluru – Puffs & Pastries | Cafe Desk',
     metaDescription:
       'Explore Bengaluru bakery cafes and snack spots serving veg puffs, bun maska, croissants, sandwiches & pastries in Koramangala, Rajajinagar, Vijayanagar & Yelahanka.',
-    h1: 'Best Bakery Cafes & Evening Snack Spots in Bengaluru',
+    h1: 'Best Bakeries & Evening Snack Cafes in Bengaluru',
     kicker: 'Bakeries & Quick Bites',
     intro:
       'Bengaluru’s cafe culture runs on freshly baked puffs, bun maska, croissants, cupcakes, and toasted sandwiches. Browse verified neighbourhood bakeries alongside all-day bakery cafes for casual catch-ups and light study breaks.',
@@ -376,7 +450,7 @@ export const LOCAL_SEO_PAGES: SeoLandingPageDef[] = [
     liveSearchQuery: 'fresh juice shop smoothies cold beverages bengaluru',
     relatedSlugs: [
       'tea-shops-in-bengaluru',
-      'snacks-and-bakeries-in-bengaluru',
+      'bakeries-in-bengaluru',
       'affordable-cafes-in-bengaluru',
     ],
     faqs: [
@@ -388,13 +462,13 @@ export const LOCAL_SEO_PAGES: SeoLandingPageDef[] = [
     ],
   },
   {
-    slug: 'study-cafes-in-bengaluru',
-    path: '/study-cafes-in-bengaluru',
+    slug: 'study-friendly-cafes-in-bengaluru',
+    path: '/study-friendly-cafes-in-bengaluru',
     group: 'category',
-    title: 'Quiet Study Cafes in Bengaluru for Students & Exams | Cafe Desk',
+    title: 'Study-Friendly Cafes in Bengaluru for Students & Exams | Cafe Desk',
     metaDescription:
-      'Find quiet study cafes in Bengaluru with calm acoustics, comfortable seating & Wi-Fi across Koramangala, Indiranagar, Jayanagar, JP Nagar & HSR Layout.',
-    h1: 'Best Quiet Study Cafes in Bengaluru for Students & Reading',
+      'Find quiet study-friendly cafes in Bengaluru with calm acoustics, comfortable seating & Wi-Fi across Koramangala, Indiranagar, Jayanagar, JP Nagar & HSR Layout.',
+    h1: 'Best Study-Friendly Cafes in Bengaluru for Students & Reading',
     kicker: 'Study & Focus Cafes',
     intro:
       'Need a calm table for exam prep, reading, UPSC/CAT study blocks, or thesis writing? These curated Bengaluru study cafes have been vetted for calmer seating, laptop tolerance, and welcoming long-stay atmosphere.',
@@ -407,7 +481,7 @@ export const LOCAL_SEO_PAGES: SeoLandingPageDef[] = [
     requiresStudy: true,
     liveSearchQuery: 'quiet study cafes in bengaluru',
     relatedSlugs: [
-      'work-friendly-cafes-in-bengaluru',
+      'laptop-friendly-cafes-in-bengaluru',
       'cafes-with-wifi-in-bengaluru',
       'cafes-in-jayanagar',
       'cafes-in-koramangala',
@@ -426,13 +500,13 @@ export const LOCAL_SEO_PAGES: SeoLandingPageDef[] = [
     ],
   },
   {
-    slug: 'work-friendly-cafes-in-bengaluru',
-    path: '/work-friendly-cafes-in-bengaluru',
+    slug: 'laptop-friendly-cafes-in-bengaluru',
+    path: '/laptop-friendly-cafes-in-bengaluru',
     group: 'category',
-    title: 'Work-Friendly Cafes in Bengaluru – Laptop & Wi-Fi | Cafe Desk',
+    title: 'Laptop-Friendly Cafes in Bengaluru – Work & Wi-Fi | Cafe Desk',
     metaDescription:
-      'Discover laptop-friendly work cafes in Bengaluru with confirmed Wi-Fi, desk ergonomics & remote-work seating across Indiranagar, Koramangala, HSR & Whitefield.',
-    h1: 'Best Work-Friendly Cafes in Bengaluru for Remote Work & Laptops',
+      'Discover laptop-friendly cafes in Bengaluru with confirmed Wi-Fi, desk ergonomics & remote-work seating across Indiranagar, Koramangala, HSR & Whitefield.',
+    h1: 'Best Laptop-Friendly Cafes in Bengaluru for Remote Work',
     kicker: 'Laptop & Remote Work',
     intro:
       'Whether you are a founder, software engineer, designer, or remote freelancer, find Bengaluru work cafes that welcome laptops, provide confirmed customer Wi-Fi, and offer practical desk seating.',
@@ -446,19 +520,19 @@ export const LOCAL_SEO_PAGES: SeoLandingPageDef[] = [
     liveSearchQuery: 'work friendly laptop cafes wifi bengaluru',
     relatedSlugs: [
       'cafes-with-wifi-in-bengaluru',
-      'study-cafes-in-bengaluru',
+      'study-friendly-cafes-in-bengaluru',
       'cafes-in-indiranagar',
       'cafes-in-whitefield',
       'cafes-in-hsr-layout',
     ],
     faqs: [
       {
-        question: 'What makes a cafe truly work-friendly on Cafe Desk?',
+        question: 'What makes a cafe truly laptop-friendly on Cafe Desk?',
         answer:
           'Listings shown here have confirmed laptop-friendly seating and suitable-for-working status across curated checks — rather than forcing remote workers into tiny 15-minute snack counters.',
       },
       {
-        question: 'Which work cafes in Bengaluru are budget friendly?',
+        question: 'Which laptop-friendly cafes in Bengaluru are budget friendly?',
         answer:
           'Cafe Medley in Koramangala (₹180 avg) and Brewz Coffee in BTM Layout (₹190 avg) combine laptop-friendly seating and Wi-Fi at sub-₹200 budgets.',
       },
@@ -484,8 +558,8 @@ export const LOCAL_SEO_PAGES: SeoLandingPageDef[] = [
     requiresWifi: true,
     liveSearchQuery: 'cafes with wifi remote work bengaluru',
     relatedSlugs: [
-      'work-friendly-cafes-in-bengaluru',
-      'study-cafes-in-bengaluru',
+      'laptop-friendly-cafes-in-bengaluru',
+      'study-friendly-cafes-in-bengaluru',
       'best-cafes-in-bengaluru',
     ],
     faqs: [
@@ -515,9 +589,9 @@ export const LOCAL_SEO_PAGES: SeoLandingPageDef[] = [
     requiresSockets: true,
     liveSearchQuery: 'cafes with power sockets charging points bengaluru',
     relatedSlugs: [
-      'work-friendly-cafes-in-bengaluru',
+      'laptop-friendly-cafes-in-bengaluru',
       'cafes-with-wifi-in-bengaluru',
-      'study-cafes-in-bengaluru',
+      'study-friendly-cafes-in-bengaluru',
       'cafes-in-koramangala',
     ],
     faqs: [
@@ -552,7 +626,7 @@ export const LOCAL_SEO_PAGES: SeoLandingPageDef[] = [
     requiresFamilyFriendly: true,
     liveSearchQuery: 'family friendly bakery brunch dessert cafes bengaluru',
     relatedSlugs: [
-      'snacks-and-bakeries-in-bengaluru',
+      'bakeries-in-bengaluru',
       'budget-breakfast-cafes-in-bengaluru',
       'best-cafes-in-bengaluru',
       'cafes-in-jayanagar',
@@ -590,7 +664,7 @@ export const LOCAL_SEO_PAGES: SeoLandingPageDef[] = [
     maxAvgCost: 275,
     liveSearchQuery: 'morning breakfast coffee cafes bengaluru',
     relatedSlugs: [
-      'snacks-and-bakeries-in-bengaluru',
+      'bakeries-in-bengaluru',
       'budget-coffee-shops-in-bengaluru',
       'affordable-cafes-in-bengaluru',
     ],
@@ -629,7 +703,7 @@ export const LOCAL_SEO_PAGES: SeoLandingPageDef[] = [
       'best-coffee-shops-in-koramangala',
       'cafes-in-hsr-layout',
       'cafes-in-btm-layout',
-      'work-friendly-cafes-in-bengaluru',
+      'laptop-friendly-cafes-in-bengaluru',
     ],
     faqs: [
       {
@@ -699,8 +773,8 @@ export const LOCAL_SEO_PAGES: SeoLandingPageDef[] = [
     relatedSlugs: [
       'affordable-cafes-in-indiranagar',
       'cafes-in-mg-road',
-      'work-friendly-cafes-in-bengaluru',
-      'study-cafes-in-bengaluru',
+      'laptop-friendly-cafes-in-bengaluru',
+      'study-friendly-cafes-in-bengaluru',
     ],
     faqs: [
       {
@@ -771,7 +845,7 @@ export const LOCAL_SEO_PAGES: SeoLandingPageDef[] = [
       'budget-cafes-in-hsr-layout',
       'cafes-in-koramangala',
       'cafes-in-btm-layout',
-      'work-friendly-cafes-in-bengaluru',
+      'laptop-friendly-cafes-in-bengaluru',
     ],
     faqs: [
       {
@@ -835,7 +909,7 @@ export const LOCAL_SEO_PAGES: SeoLandingPageDef[] = [
     liveSearchArea: 'Whitefield',
     relatedSlugs: [
       'cafes-in-marathahalli',
-      'work-friendly-cafes-in-bengaluru',
+      'laptop-friendly-cafes-in-bengaluru',
       'cafes-with-wifi-in-bengaluru',
     ],
     faqs: [
@@ -900,7 +974,7 @@ export const LOCAL_SEO_PAGES: SeoLandingPageDef[] = [
     relatedSlugs: [
       'cafes-in-jp-nagar',
       'cafes-in-basavanagudi',
-      'study-cafes-in-bengaluru',
+      'study-friendly-cafes-in-bengaluru',
     ],
     faqs: [
       {
@@ -931,7 +1005,7 @@ export const LOCAL_SEO_PAGES: SeoLandingPageDef[] = [
     liveSearchArea: 'MG Road',
     relatedSlugs: [
       'cafes-in-indiranagar',
-      'work-friendly-cafes-in-bengaluru',
+      'laptop-friendly-cafes-in-bengaluru',
       'budget-coffee-shops-in-bengaluru',
     ],
     faqs: [
@@ -1028,7 +1102,7 @@ export const LOCAL_SEO_PAGES: SeoLandingPageDef[] = [
     relatedSlugs: [
       'cafes-in-malleshwaram',
       'cafes-in-vijayanagar',
-      'snacks-and-bakeries-in-bengaluru',
+      'bakeries-in-bengaluru',
     ],
     faqs: [
       {
@@ -1056,7 +1130,7 @@ export const LOCAL_SEO_PAGES: SeoLandingPageDef[] = [
     areaKeywords: ['JP Nagar'],
     liveSearchQuery: 'cafes coffee study in JP Nagar Bengaluru',
     liveSearchArea: 'JP Nagar',
-    relatedSlugs: ['cafes-in-jayanagar', 'cafes-in-btm-layout', 'study-cafes-in-bengaluru'],
+    relatedSlugs: ['cafes-in-jayanagar', 'cafes-in-btm-layout', 'study-friendly-cafes-in-bengaluru'],
     faqs: [
       {
         question: 'Is there a study-friendly cafe with Wi-Fi in JP Nagar?',
@@ -1178,7 +1252,7 @@ export const LOCAL_SEO_PAGES: SeoLandingPageDef[] = [
     liveSearchArea: 'Vijayanagar',
     relatedSlugs: [
       'cafes-in-rajajinagar',
-      'snacks-and-bakeries-in-bengaluru',
+      'bakeries-in-bengaluru',
       'cafes-under-100-in-bengaluru',
     ],
     faqs: [
@@ -1209,7 +1283,7 @@ export const LOCAL_SEO_PAGES: SeoLandingPageDef[] = [
     liveSearchArea: 'Yelahanka',
     relatedSlugs: [
       'cafes-in-malleshwaram',
-      'snacks-and-bakeries-in-bengaluru',
+      'bakeries-in-bengaluru',
       'affordable-cafes-in-bengaluru',
     ],
     faqs: [
@@ -1246,7 +1320,199 @@ const AREA_SLUG_MAP: Record<string, string> = {
 
 export function getAreaSeoRoute(areaName: string): string | null {
   const key = areaName.trim().toLowerCase();
-  return AREA_SLUG_MAP[key] || null;
+  if (!key) return null;
+  if (AREA_SLUG_MAP[key]) return AREA_SLUG_MAP[key];
+  const staticMatch = findStaticLocalityMatch(areaName);
+  if (staticMatch) return `/cafes-in-${staticMatch.slug}`;
+  const slug = slugifyLocalityName(areaName);
+  return slug ? `/cafes-in-${slug}` : null;
+}
+
+export interface IntentComboDef {
+  prefix: string;
+  label: string;
+  shortLabel: string;
+  titleTemplate: (localityName: string) => string;
+  metaTemplate: (localityName: string) => string;
+  h1Template: (localityName: string) => string;
+  introTemplate: (localityName: string, region: string) => string;
+  cityCanonicalPath: string;
+}
+
+export const INTENT_COMBO_DEFS: IntentComboDef[] = [
+  {
+    prefix: 'affordable-cafes',
+    label: 'Affordable Cafes',
+    shortLabel: 'Affordable',
+    titleTemplate: (loc) => `Affordable Cafes in ${loc}, Bengaluru | Cafe Desk`,
+    metaTemplate: (loc) =>
+      `Find affordable cafes, budget coffee shops, tea counters, and snack spots in ${loc}, Bengaluru under ₹250 per person.`,
+    h1Template: (loc) => `Affordable Cafes in ${loc}, Bengaluru`,
+    introTemplate: (loc, region) =>
+      `Browse budget-friendly cafes, local chai corners, and student bakeries in ${loc} (${region}) averaging ₹250 or less per person.`,
+    cityCanonicalPath: '/affordable-cafes-in-bengaluru',
+  },
+  {
+    prefix: 'cafes-with-wifi',
+    label: 'Cafes with Wi-Fi',
+    shortLabel: 'With Wi-Fi',
+    titleTemplate: (loc) => `Cafes with Wi-Fi in ${loc}, Bengaluru | Cafe Desk`,
+    metaTemplate: (loc) =>
+      `Discover cafes with confirmed customer Wi-Fi in ${loc}, Bengaluru for laptop work, calls, and reading.`,
+    h1Template: (loc) => `Cafes with Confirmed Wi-Fi in ${loc}, Bengaluru`,
+    introTemplate: (loc, region) =>
+      `Compare cafes with confirmed Wi-Fi availability in ${loc} (${region}) without guessing before you commute.`,
+    cityCanonicalPath: '/cafes-with-wifi-in-bengaluru',
+  },
+  {
+    prefix: 'coffee-shops',
+    label: 'Coffee Shops',
+    shortLabel: 'Coffee',
+    titleTemplate: (loc) => `Coffee Shops in ${loc}, Bengaluru | Cafe Desk`,
+    metaTemplate: (loc) =>
+      `Explore filter kaapi counters, espresso bars, and specialty coffee shops in ${loc}, Bengaluru.`,
+    h1Template: (loc) => `Coffee Shops in ${loc}, Bengaluru`,
+    introTemplate: (loc, region) =>
+      `Find neighbourhood filter coffee bars, cold coffee spots, and specialty roasters across ${loc} (${region}).`,
+    cityCanonicalPath: '/coffee-shops-in-bengaluru',
+  },
+  {
+    prefix: 'tea-shops',
+    label: 'Tea Shops',
+    shortLabel: 'Tea & Chai',
+    titleTemplate: (loc) => `Tea Shops & Chai Cafes in ${loc}, Bengaluru | Cafe Desk`,
+    metaTemplate: (loc) =>
+      `Find local tea stalls, masala chai bars, and budget tea cafes in ${loc}, Bengaluru.`,
+    h1Template: (loc) => `Tea Shops & Chai Cafes in ${loc}, Bengaluru`,
+    introTemplate: (loc, region) =>
+      `Discover affordable dum chai, ginger tea, and evening tea-and-snack counters across ${loc} (${region}).`,
+    cityCanonicalPath: '/tea-shops-in-bengaluru',
+  },
+  {
+    prefix: 'bakeries',
+    label: 'Bakeries & Snacks',
+    shortLabel: 'Bakeries',
+    titleTemplate: (loc) => `Bakeries & Snack Cafes in ${loc}, Bengaluru | Cafe Desk`,
+    metaTemplate: (loc) =>
+      `Browse local bakeries, veg puffs, pastries, and evening snack cafes in ${loc}, Bengaluru.`,
+    h1Template: (loc) => `Bakeries & Snack Cafes in ${loc}, Bengaluru`,
+    introTemplate: (loc, region) =>
+      `Explore neighbourhood bakeries, crisp puffs, bun maska, and pastry cafes around ${loc} (${region}).`,
+    cityCanonicalPath: '/bakeries-in-bengaluru',
+  },
+  {
+    prefix: 'laptop-friendly-cafes',
+    label: 'Laptop-Friendly Cafes',
+    shortLabel: 'Laptop-Friendly',
+    titleTemplate: (loc) => `Laptop-Friendly Cafes in ${loc}, Bengaluru | Cafe Desk`,
+    metaTemplate: (loc) =>
+      `Find laptop-friendly cafes in ${loc}, Bengaluru suited for remote work, Wi-Fi sessions, and study blocks.`,
+    h1Template: (loc) => `Laptop-Friendly Cafes in ${loc}, Bengaluru`,
+    introTemplate: (loc, region) =>
+      `Compare remote-work and laptop-friendly cafes across ${loc} (${region}) with transparent seating and Wi-Fi status.`,
+    cityCanonicalPath: '/laptop-friendly-cafes-in-bengaluru',
+  },
+  {
+    prefix: 'budget-cafes',
+    label: 'Budget Cafes',
+    shortLabel: 'Budget',
+    titleTemplate: (loc) => `Budget Cafes in ${loc}, Bengaluru | Cafe Desk`,
+    metaTemplate: (loc) =>
+      `Compare value coffee shops, tea stops, and student bakeries in ${loc}, Bengaluru averaging under ₹220.`,
+    h1Template: (loc) => `Budget Cafes in ${loc}, Bengaluru`,
+    introTemplate: (loc, region) =>
+      `Everyday pocket-friendly cafes, student chai corners, and bakeries in ${loc} (${region}) averaging ₹220 or less.`,
+    cityCanonicalPath: '/budget-cafes-in-bengaluru',
+  },
+  {
+    prefix: 'study-friendly-cafes',
+    label: 'Study-Friendly Cafes',
+    shortLabel: 'Study-Friendly',
+    titleTemplate: (loc) => `Study-Friendly Cafes in ${loc}, Bengaluru | Cafe Desk`,
+    metaTemplate: (loc) =>
+      `Discover calm study-friendly cafes in ${loc}, Bengaluru for exam prep, reading, and focused study sessions.`,
+    h1Template: (loc) => `Study-Friendly Cafes in ${loc}, Bengaluru`,
+    introTemplate: (loc, region) =>
+      `Quiet reading tables and study-friendly cafes located around ${loc} (${region}).`,
+    cityCanonicalPath: '/study-friendly-cafes-in-bengaluru',
+  },
+];
+
+export type DynamicSeoRouteMatch =
+  | { kind: 'locality'; localitySlug: string; pathname: string }
+  | { kind: 'locality_intent'; localitySlug: string; intent: IntentComboDef; pathname: string };
+
+export function parseDynamicSeoPath(pathname: string): DynamicSeoRouteMatch | null {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  if (clean === '/' || !clean.startsWith('/')) return null;
+  const segment = clean.slice(1);
+  if (!segment || segment.includes('/')) return null;
+
+  if (segment.startsWith('cafes-in-') && segment !== 'cafes-in-bengaluru') {
+    const localitySlug = segment.slice('cafes-in-'.length).trim().toLowerCase();
+    if (localitySlug && localitySlug !== 'bengaluru') {
+      return { kind: 'locality', localitySlug, pathname: clean };
+    }
+  }
+
+  for (const intent of INTENT_COMBO_DEFS) {
+    const marker = `${intent.prefix}-in-`;
+    if (segment.startsWith(marker)) {
+      const localitySlug = segment.slice(marker.length).trim().toLowerCase();
+      if (localitySlug && localitySlug !== 'bengaluru') {
+        return {
+          kind: 'locality_intent',
+          localitySlug,
+          intent,
+          pathname: clean,
+        };
+      }
+    }
+  }
+  return null;
+}
+
+export function matchesIntentKey(loc: LocationItem, intentPrefix: string): boolean {
+  const hayText = [
+    loc.name,
+    loc.category || '',
+    loc.coffee_price || '',
+    loc.tea_price || '',
+    loc.snacks_price || '',
+    loc.meals_price || '',
+    loc.popular_items.join(' '),
+    loc.description,
+    loc.verdict,
+    loc.claims.join(' '),
+  ]
+    .join(' ')
+    .toLowerCase();
+
+  switch (intentPrefix) {
+    case 'affordable-cafes':
+      return loc.avg_cost_per_person !== null && loc.avg_cost_per_person <= 250;
+    case 'budget-cafes':
+      return loc.avg_cost_per_person !== null && loc.avg_cost_per_person <= 220;
+    case 'cafes-with-wifi':
+      return loc.wifi_available === 'yes';
+    case 'laptop-friendly-cafes':
+      return loc.suitable_for_working === 'yes' || loc.laptop_friendly;
+    case 'study-friendly-cafes':
+      return loc.suitable_for_studying === 'yes';
+    case 'coffee-shops':
+      return Boolean(
+        loc.coffee_price || /coffee|espresso|kaapi|latte|cappuccino|mocha|roaster/i.test(hayText)
+      );
+    case 'tea-shops':
+      return Boolean(loc.tea_price || /tea|chai/i.test(hayText));
+    case 'bakeries':
+      return Boolean(
+        loc.snacks_price ||
+          /bakery|bakehouse|pastry|puff|croissant|bun|snack|cake|biscuit|sandwich/i.test(hayText)
+      );
+    default:
+      return true;
+  }
 }
 
 export function resolveSeoPageByPath(pathname: string): SeoLandingPageDef | undefined {

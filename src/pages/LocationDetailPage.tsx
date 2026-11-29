@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -114,6 +114,7 @@ function formatAmenityLabel(state: AmenityState, yesText: string, noText: string
 
 export function LocationDetailPage() {
   const routeLocation = useLocation();
+  const navigate = useNavigate();
   const { id, slug } = useParams<{ id?: string; slug?: string }>();
   const lookupKey = slug ?? id ?? '';
   const isGoogleRoute = lookupKey.startsWith('google:');
@@ -667,22 +668,6 @@ export function LocationDetailPage() {
     });
   }, [location?.id]);
 
-  if (authLoading) {
-    return (
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-24 text-center space-y-4">
-        <Loader2 className="w-8 h-8 animate-spin text-[#b45309] mx-auto" aria-hidden="true" />
-        <h1 className="font-serif-display text-2xl sm:text-3xl font-bold text-[#1c1613]">
-          Checking your Cafe Desk account...
-        </h1>
-      </div>
-    );
-  }
-
-  if (!authenticated) {
-    const nextUrl = `${routeLocation.pathname}${routeLocation.search}`;
-    return <Navigate to={`/login?next=${encodeURIComponent(nextUrl)}`} replace />;
-  }
-
   if (!isGoogleRoute && serverLoading && !location) {
     return (
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-24 text-center space-y-4">
@@ -717,7 +702,7 @@ export function LocationDetailPage() {
             This cafe listing may have been moved or unpublished.
           </p>
           <Link
-            to="/locations"
+            to="/discover"
             className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#b45309] hover:bg-[#92400e] text-white text-sm font-semibold transition-colors"
           >
             <ArrowLeft className="w-4 h-4" aria-hidden="true" />
@@ -809,6 +794,10 @@ export function LocationDetailPage() {
 
   const handleFollowToggle = async () => {
     if (!location) return;
+    if (!authenticated) {
+      navigate(`/login?next=${encodeURIComponent(routeLocation.pathname)}`);
+      return;
+    }
     setFollowBusy(true);
     try {
       const targetKey = location.slug || lookupKey;
@@ -3556,7 +3545,7 @@ export function LocationDetailPage() {
               </h2>
             </div>
             <Link
-              to="/locations"
+              to="/discover"
               className="text-xs font-semibold text-[#b45309] hover:underline whitespace-nowrap shrink-0"
             >
               Browse All &rarr;
@@ -3570,33 +3559,49 @@ export function LocationDetailPage() {
             ))}
           </div>
 
-          <div className="pt-2 flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-semibold text-[#5c4e45]">Related guides:</span>
+          <div className="pt-3 border-t border-[#e6ddd0] flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+            <span className="font-semibold text-[#5c4e45]">Explore more Bengaluru guides:</span>
             {areaSeoPath && (
               <Link
                 to={areaSeoPath}
-                className="px-3 py-1 rounded-full bg-white border border-[#e6ddd0] hover:border-[#b45309] font-medium text-[#1c1613]"
+                className="font-medium text-[#b45309] hover:underline"
               >
                 More cafes in {location.area}
               </Link>
             )}
             <Link
               to="/affordable-cafes-in-bengaluru"
-              className="px-3 py-1 rounded-full bg-white border border-[#e6ddd0] hover:border-[#b45309] font-medium text-[#1c1613]"
+              className="font-medium text-[#1c1613] hover:text-[#b45309] hover:underline"
             >
               Affordable Cafes in Bengaluru
             </Link>
             <Link
-              to="/work-friendly-cafes-in-bengaluru"
-              className="px-3 py-1 rounded-full bg-white border border-[#e6ddd0] hover:border-[#b45309] font-medium text-[#1c1613]"
+              to={
+                /tea|chai/i.test(location.category || '')
+                  ? '/tea-shops-in-bengaluru'
+                  : /bakery|snack/i.test(location.category || '')
+                  ? '/bakeries-in-bengaluru'
+                  : '/coffee-shops-in-bengaluru'
+              }
+              className="font-medium text-[#1c1613] hover:text-[#b45309] hover:underline"
             >
-              Work-Friendly Cafes
+              {/tea|chai/i.test(location.category || '')
+                ? 'Tea Shops in Bengaluru'
+                : /bakery|snack/i.test(location.category || '')
+                ? 'Bakeries in Bengaluru'
+                : 'Coffee Shops in Bengaluru'}
+            </Link>
+            <Link
+              to="/laptop-friendly-cafes-in-bengaluru"
+              className="font-medium text-[#1c1613] hover:text-[#b45309] hover:underline"
+            >
+              Laptop-Friendly Cafes
             </Link>
             <Link
               to="/guides"
-              className="px-3 py-1 rounded-full bg-white border border-[#e6ddd0] hover:border-[#b45309] font-medium text-[#1c1613]"
+              className="font-medium text-[#1c1613] hover:text-[#b45309] hover:underline"
             >
-              Bengaluru Editorial Guides
+              Editorial Guides
             </Link>
           </div>
         </section>

@@ -138,6 +138,7 @@ function AppRoutes() {
             <Route path="/owners" element={<OwnersPage />} />
             <Route path="/partner-portal" element={<PartnerPortalPage />} />
             <Route path="/collections/:slug" element={<SharedCollectionPage />} />
+            <Route path="/:seoSlug" element={<LocalSeoLandingPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
           <Route path="/admin/login" element={<AdminLoginPage />} />

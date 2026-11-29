@@ -1183,7 +1183,7 @@ export function HomePage() {
                 {activeAnnouncements.map((ann) => (
                   <Link
                     key={ann.id}
-                    to={ann.link || '/locations'}
+                    to={ann.link || '/discover'}
                     className="flex items-start justify-between gap-4 p-4 rounded-2xl bg-white border border-[#e6ddd0] hover:border-[#b45309]/40 transition-colors"
                   >
                     <div className="space-y-1">
@@ -1831,60 +1831,83 @@ export function HomePage() {
                 </div>
 
                 {/* Crawl-Friendly Bengaluru Neighbourhoods, Category Guides & Editorial Index */}
-                <div className="pt-6 border-t border-[#e6ddd0] space-y-5">
-                  <div className="flex flex-wrap items-end justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#1b4d3e] mb-1">
-                        Bengaluru Local SEO Guides
+                <div className="pt-8 border-t border-[#e6ddd0] space-y-6">
+                  <div className="flex flex-wrap items-end justify-between gap-3">
+                    <div className="max-w-3xl space-y-1.5">
+                      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#1b4d3e]">
+                        Bengaluru Local Discovery Index
                       </p>
                       <h3 className="font-serif-display text-2xl font-bold text-[#1c1613]">
-                        Browse Bengaluru neighbourhoods &amp; cafe categories
+                        Explore Bengaluru cafes by neighbourhood, coffee style &amp; budget
                       </h3>
+                      <p className="text-sm text-[#5c4e45] leading-relaxed">
+                        CafeDesk maps neighbourhood coffee houses, budget tea stalls, bakeries,
+                        study spots, and laptop-friendly workspaces across every Bengaluru zone —
+                        from Koramangala and Indiranagar to North and West residential corridors.
+                      </p>
                     </div>
                     <Link
                       to="/guides"
-                      className="text-xs font-semibold text-[#b45309] hover:underline underline-offset-4"
+                      className="text-xs font-semibold text-[#b45309] hover:underline underline-offset-4 shrink-0"
                     >
                       Read all editorial guides ({LOCAL_GUIDES.length}) &rarr;
                     </Link>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="bg-white rounded-2xl border border-[#e6ddd0] p-4 sm:p-5 space-y-3">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <div className="bg-white rounded-2xl border border-[#e6ddd0] p-5 space-y-3">
                       <p className="text-xs font-semibold uppercase tracking-wider text-[#b45309]">
-                        Category &amp; Budget Guides
+                        Bengaluru Cafe Categories &amp; Budget Guides
                       </p>
-                      <div className="flex flex-wrap gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
                         {LOCAL_SEO_PAGES.filter((p) => p.group !== 'locality')
-                          .slice(0, 10)
-                          .map((p) => (
-                            <Link
-                              key={p.slug}
-                              to={p.path}
-                              className="px-3 py-1.5 rounded-full bg-[#faf7f2] hover:bg-[#fef3c7] border border-[#e6ddd0] text-xs font-medium text-[#1c1613] transition-colors"
-                            >
-                              {p.kicker}
-                            </Link>
-                          ))}
-                      </div>
-                    </div>
-
-                    <div className="bg-white rounded-2xl border border-[#e6ddd0] p-4 sm:p-5 space-y-3">
-                      <p className="text-xs font-semibold uppercase tracking-wider text-[#1b4d3e]">
-                        Popular Bengaluru Neighbourhoods
-                      </p>
-                      <div className="flex flex-wrap gap-2">
-                        {LOCAL_SEO_PAGES.filter((p) => p.group === 'locality')
                           .slice(0, 12)
                           .map((p) => (
                             <Link
                               key={p.slug}
                               to={p.path}
-                              className="px-3 py-1.5 rounded-full bg-[#faf7f2] hover:bg-[#ecfdf5] border border-[#e6ddd0] text-xs font-medium text-[#1c1613] transition-colors"
+                              className="group flex items-center justify-between py-1.5 border-b border-[#f3ede3] text-xs font-medium text-[#1c1613] hover:text-[#b45309] transition-colors"
                             >
-                              {p.kicker}
+                              <span className="truncate">{p.kicker}</span>
+                              <ArrowRight
+                                className="w-3.5 h-3.5 text-[#a89a8e] group-hover:text-[#b45309] shrink-0"
+                                aria-hidden="true"
+                              />
                             </Link>
                           ))}
+                      </div>
+                    </div>
+
+                    <div className="bg-white rounded-2xl border border-[#e6ddd0] p-5 space-y-3">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-[#1b4d3e]">
+                        Bengaluru Neighbourhood Directories
+                      </p>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2">
+                        {[
+                          { label: 'Jalahalli', path: '/cafes-in-jalahalli' },
+                          { label: 'Hesaraghatta', path: '/cafes-in-hesaraghatta' },
+                          { label: 'Nagasandra', path: '/cafes-in-nagasandra' },
+                          { label: 'Peenya', path: '/cafes-in-peenya' },
+                          { label: 'Yelahanka', path: '/cafes-in-yelahanka' },
+                          { label: 'Mathikere', path: '/cafes-in-mathikere' },
+                          { label: 'Koramangala', path: '/cafes-in-koramangala' },
+                          { label: 'Indiranagar', path: '/cafes-in-indiranagar' },
+                          { label: 'HSR Layout', path: '/cafes-in-hsr-layout' },
+                          { label: 'Jayanagar', path: '/cafes-in-jayanagar' },
+                          { label: 'Whitefield', path: '/cafes-in-whitefield' },
+                          { label: 'MG Road', path: '/cafes-in-mg-road' },
+                          { label: 'Rajajinagar', path: '/cafes-in-rajajinagar' },
+                          { label: 'Electronic City', path: '/cafes-in-electronic-city' },
+                          { label: 'Malleshwaram', path: '/cafes-in-malleshwaram' },
+                        ].map((locLink) => (
+                          <Link
+                            key={locLink.path}
+                            to={locLink.path}
+                            className="py-1.5 border-b border-[#f3ede3] text-xs font-medium text-[#1c1613] hover:text-[#1b4d3e] hover:underline underline-offset-4 truncate transition-colors"
+                          >
+                            Cafes in {locLink.label}
+                          </Link>
+                        ))}
                       </div>
                     </div>
                   </div>
@@ -2057,7 +2080,7 @@ export function HomePage() {
                 {BROWSING_MODES.map((m) => (
                   <Link
                     key={m.id}
-                    to={`/locations?mode=${m.id}`}
+                    to={`/discover?mode=${m.id}`}
                     className="p-4 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/15 transition-colors space-y-1"
                   >
                     <p className="font-serif-display text-lg font-bold text-white">{m.title}</p>
@@ -2147,7 +2170,7 @@ export function HomePage() {
                     <span>Suggest or Update a Cafe</span>
                   </Link>
                   <Link
-                    to="/locations?view=map"
+                    to="/discover?view=map"
                     className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-white border border-[#e6ddd0] text-[#1c1613] text-sm font-semibold hover:border-[#b45309] transition-colors"
                   >
                     <MapIcon className="w-4 h-4 text-[#b45309]" aria-hidden="true" />

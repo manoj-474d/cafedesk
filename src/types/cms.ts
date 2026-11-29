@@ -730,3 +730,108 @@ export interface LocalityCoverageOverview {
   };
 }
 
+export type SeoPageType = 'static' | 'intent' | 'locality' | 'combo' | 'cafe' | 'guide';
+
+export interface SeoFaqItem {
+  question: string;
+  answer: string;
+}
+
+export interface SeoPageOverrideRecord {
+  path: string;
+  page_type: SeoPageType;
+  seo_title: string;
+  meta_description: string;
+  canonical_url: string;
+  robots_directive: 'index,follow' | 'noindex,follow' | 'noindex,nofollow';
+  h1_override: string;
+  intro_copy: string;
+  faqs: SeoFaqItem[];
+  include_in_sitemap: boolean;
+  target_keyword: string;
+  search_intent_group: string;
+  published: boolean;
+  updated_at: number;
+}
+
+export interface SeoRedirectRecord {
+  id: number;
+  source_path: string;
+  target_path: string;
+  status_code: 301 | 302;
+  active: boolean;
+  hit_count: number;
+  created_at: number;
+}
+
+export interface SeoKeywordMappingRecord {
+  id: number;
+  keyword: string;
+  intent_group: string;
+  target_path: string;
+  notes: string;
+  gsc_clicks: number | null;
+  gsc_impressions: number | null;
+  gsc_position: number | null;
+  updated_at: number;
+}
+
+export interface SeoAuditIssue {
+  severity: 'critical' | 'warning' | 'info';
+  category: string;
+  path: string;
+  message: string;
+}
+
+export interface SeoAuditReport {
+  checked_at: number;
+  total_crawlable_routes: number;
+  total_indexable_pages: number;
+  sitemap_url_count: number;
+  missing_titles: number;
+  missing_descriptions: number;
+  duplicate_titles: number;
+  duplicate_descriptions: number;
+  broken_internal_links: number;
+  thin_content_pages: number;
+  excluded_noindex_pages: number;
+  localities_total: number;
+  localities_indexable: number;
+  localities_noindex_thin: number;
+  issues: SeoAuditIssue[];
+}
+
+export interface ResolvedDynamicSeoPagePayload {
+  found: boolean;
+  path: string;
+  pageType: 'intent' | 'locality' | 'combo';
+  slug: string;
+  kicker: string;
+  title: string;
+  metaDescription: string;
+  canonicalPath: string;
+  h1: string;
+  intro: string;
+  highlights: string[];
+  faqs: SeoFaqItem[];
+  isIndexable: boolean;
+  robotsDirective: 'index,follow' | 'noindex,follow' | 'noindex,nofollow';
+  coverageNotice: string;
+  locality: LocalityRecord | null;
+  nearbyLocalities: Array<{
+    name: string;
+    slug: string;
+    region: BengaluruRegionName;
+    path: string;
+    placeCount: number;
+  }>;
+  places: LocationItem[];
+  curatedCount: number;
+  discoveredCount: number;
+  categoryCounts: Array<{ category: string; count: number }>;
+  affordablePlaces: LocationItem[];
+  relatedLinks: Array<{ label: string; path: string }>;
+  liveSearchQuery: string;
+  liveSearchArea?: string;
+}
+

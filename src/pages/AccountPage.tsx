@@ -726,7 +726,7 @@ export function AccountPage() {
             </button>
           )}
           <Link
-            to="/locations"
+            to="/discover"
             className="inline-flex items-center justify-center min-h-[44px] px-4 py-2 rounded-lg bg-[#faf7f2] border border-[#d6cbba] hover:border-[#b45309] text-xs font-semibold text-[#1c1613] transition-colors"
           >
             Explore Cafes
@@ -1049,7 +1049,7 @@ export function AccountPage() {
               <div className="p-5 rounded-xl bg-[#faf7f2] border border-dashed border-[#d6cbba] text-xs text-[#57493f] space-y-2">
                 <p>No saved cafes yet. Tap the heart on any Bengaluru cafe listing to bookmark it here.</p>
                 <Link
-                  to="/locations"
+                  to="/discover"
                   className="inline-flex items-center gap-1 font-semibold text-[#b45309] hover:underline"
                 >
                   Browse Bengaluru cafes &rarr;
@@ -1064,7 +1064,7 @@ export function AccountPage() {
                   >
                     <div className="min-w-0">
                       <Link
-                        to={`/locations/${item.snapshot.slug || item.cafe_key}`}
+                        to={`/cafe/${encodeURIComponent(item.snapshot.slug || item.cafe_key)}`}
                         className="text-sm font-semibold text-[#1c1613] hover:text-[#b45309] truncate block"
                       >
                         {item.snapshot.name}
@@ -1248,7 +1248,7 @@ export function AccountPage() {
                           {col.items.map((ci) => (
                             <li key={ci.cafe_key} className="flex items-center justify-between gap-2">
                               <Link
-                                to={`/locations/${ci.snapshot.slug || ci.cafe_key}`}
+                                to={`/cafe/${encodeURIComponent(ci.snapshot.slug || ci.cafe_key)}`}
                                 className="font-medium text-[#1c1613] hover:text-[#b45309] truncate"
                               >
                                 {ci.snapshot.name} ({ci.snapshot.area})
@@ -1768,7 +1768,7 @@ export function AccountPage() {
             {recommendedCafes.map((cafe) => (
               <Link
                 key={cafe.id}
-                to={`/locations/${cafe.slug}`}
+                to={`/cafe/${encodeURIComponent(cafe.slug)}`}
                 className="rounded-xl border border-[#e6ddd0] p-4 bg-[#faf7f2] hover:border-[#b45309] space-y-1.5 transition-colors"
               >
                 <p className="text-xs font-semibold text-[#b45309]">{cafe.area}</p>
