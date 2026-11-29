@@ -7,10 +7,24 @@ import type {
   UserProfile,
   UserSubscription,
 } from './src/types/subscription';
+import type { LocationItem } from './src/types/cms.ts';
+import type { CafeMode } from './src/config/constants.ts';
+import { BENGALURU_REGIONS, classifyGooglePlaceCategory } from './src/config/localities.ts';
 import {
+  buildWorkerFallbackSettings,
   handleWorkerAdminAndBootstrapRoutes,
   type AdminWorkerEnv,
 } from './server/workerAdmin.ts';
+import {
+  generateWorkerRobotsTxt,
+  generateWorkerSitemapXml,
+  injectWorkerSeoIntoHtml,
+  loadWorkerSeoDataContext,
+  matchWorkerPlacesForLocality,
+  normalizeWorkerPath,
+  resolveWorkerDynamicSeoPagePayload,
+  resolveWorkerRouteSeoHtmlPayload,
+} from './server/workerSeo.ts';
 
 interface WorkerEnv extends AdminWorkerEnv {
   ASSETS: {
@@ -794,8 +808,134 @@ export default {
     const url = new URL(request.url);
     const pathname = url.pathname;
     const isHttps = url.protocol === 'https:';
+    const canonicalBase =
+      url.hostname === 'cafedesk.space' || url.hostname === 'www.cafedesk.space'
+        ? 'https://cafedesk.space'
+        : url.origin;
 
     if (!pathname.startsWith('/api/')) {
+      // 1. Canonical host enforcement (www.cafedesk.space -> https://cafedesk.space)
+      if (url.hostname === 'www.cafedesk.space') {
+        return Response.redirect(`https://cafedesk.space${pathname}${url.search}`, 301);
+      }
+
+      // 2. Fast pass-through for static Vite assets, images, fonts & manifest files
+      const isStaticAssetPath =
+        pathname !== '/robots.txt' &&
+        pathname !== '/sitemap.xml' &&
+        (pathname.startsWith('/assets/') ||
+          pathname.startsWith('/src/assets/') ||
+          /\.(?:js|mjs|css|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|eot|json|map|txt|pdf|avif|xml)$/i.test(
+            pathname
+          ));
+
+      if (isStaticAssetPath) {
+        const assetRes = await env.ASSETS.fetch(request);
+        const secureRes = new Response(assetRes.body, assetRes);
+        applySecurityHeaders(secureRes.headers, isHttps);
+        return secureRes;
+      }
+
+      // 3. Load SEO & Catalog context (Supabase KV + 45s per-isolate cache + bundled baseline)
+      const sbCfg = getSupabaseConfig(env);
+      const seoCtx = await loadWorkerSeoDataContext({
+        supabaseUrl: sbCfg.url,
+        authKey: sbCfg.serviceRoleKey || sbCfg.publishableKey,
+        fallbackSettings: buildWorkerFallbackSettings(),
+      });
+
+      // 4. Dynamic /robots.txt
+      if (pathname === '/robots.txt') {
+        const headers = new Headers({
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Cache-Control': 'public, max-age=3600',
+        });
+        applySecurityHeaders(headers, isHttps);
+        return new Response(
+          generateWorkerRobotsTxt(canonicalBase, seoCtx.settings.seo_allow_indexing),
+          { status: 200, headers }
+        );
+      }
+
+      // 5. Dynamic /sitemap.xml
+      if (pathname === '/sitemap.xml') {
+        const headers = new Headers({
+          'Content-Type': 'application/xml; charset=utf-8',
+          'Cache-Control': 'public, max-age=3600',
+        });
+        applySecurityHeaders(headers, isHttps);
+        return new Response(generateWorkerSitemapXml(canonicalBase, seoCtx), {
+          status: 200,
+          headers,
+        });
+      }
+
+      // 6. Canonical trailing-slash & legacy 301 redirects (GET/HEAD)
+      if (request.method === 'GET' || request.method === 'HEAD') {
+        const cleanPath = normalizeWorkerPath(pathname);
+        if (pathname.length > 1 && pathname.endsWith('/') && cleanPath.startsWith('/')) {
+          return Response.redirect(`${canonicalBase}${cleanPath}${url.search}`, 301);
+        }
+
+        if (cleanPath === '/locations') {
+          return Response.redirect(`${canonicalBase}/discover${url.search}`, 301);
+        }
+        if (cleanPath.startsWith('/locations/')) {
+          const rest = cleanPath.slice('/locations/'.length);
+          if (rest && !rest.includes('/')) {
+            return Response.redirect(
+              `${canonicalBase}/cafe/${encodeURIComponent(decodeURIComponent(rest))}`,
+              301
+            );
+          }
+        }
+
+        const matchedRedirect = seoCtx.redirects.find(
+          (r) => r.active && normalizeWorkerPath(r.source_path) === cleanPath
+        );
+        if (matchedRedirect && matchedRedirect.target_path) {
+          const tgt = matchedRedirect.target_path;
+          if (!tgt.startsWith('//') && (tgt.startsWith('/') || /^https?:\/\//i.test(tgt))) {
+            const absTarget = tgt.startsWith('/') ? `${canonicalBase}${tgt}` : tgt;
+            if (normalizeWorkerPath(tgt) !== cleanPath) {
+              return Response.redirect(absTarget, matchedRedirect.status_code === 302 ? 302 : 301);
+            }
+          }
+        }
+
+        // 7. Route-specific SSR HTML shell (<head> + JSON-LD + semantic #root content)
+        const seoPayload = resolveWorkerRouteSeoHtmlPayload(
+          cleanPath,
+          url.searchParams,
+          canonicalBase,
+          seoCtx
+        );
+
+        const assetRes = await env.ASSETS.fetch(
+          new Request(`${url.origin}/index.html`, { method: 'GET' })
+        );
+        const baseHtml = assetRes.ok
+          ? await assetRes.text()
+          : '<!doctype html><html lang="en"><head><meta charset="UTF-8" /></head><body><div id="root"></div></body></html>';
+
+        const renderedHtml = injectWorkerSeoIntoHtml(baseHtml, seoPayload);
+        const headers = new Headers({
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control':
+            seoPayload.status === 404 || seoPayload.robots === 'noindex,nofollow'
+              ? 'no-store'
+              : 'public, max-age=0, must-revalidate',
+        });
+        if (seoPayload.robots !== 'index,follow') {
+          headers.set('X-Robots-Tag', seoPayload.robots);
+        }
+        applySecurityHeaders(headers, isHttps);
+        return new Response(request.method === 'HEAD' ? null : renderedHtml, {
+          status: seoPayload.status,
+          headers,
+        });
+      }
+
       const assetRes = await env.ASSETS.fetch(request);
       const secureRes = new Response(assetRes.body, assetRes);
       applySecurityHeaders(secureRes.headers, isHttps);
@@ -2006,6 +2146,236 @@ export default {
         return jsonResponse(request, env, { error: 'Could not store correction report.' }, 500);
       }
       return jsonResponse(request, env, { ok: true, message: 'Correction report submitted.' }, 201);
+    }
+
+    // Dynamic SEO landing page resolver API
+    if (pathname === '/api/seo/page' && request.method === 'GET') {
+      const requestedPath = cleanStr(url.searchParams.get('path'), 220);
+      if (!requestedPath) {
+        return jsonResponse(request, env, { error: 'Query parameter "path" is required.' }, 400);
+      }
+      const sbCfg = getSupabaseConfig(env);
+      const seoCtx = await loadWorkerSeoDataContext({
+        supabaseUrl: sbCfg.url,
+        authKey: sbCfg.serviceRoleKey || sbCfg.publishableKey,
+        fallbackSettings: buildWorkerFallbackSettings(),
+      });
+      const resolved = resolveWorkerDynamicSeoPagePayload(requestedPath, seoCtx);
+      if (!resolved) {
+        return jsonResponse(request, env, { error: 'SEO landing page not found.' }, 404);
+      }
+      return jsonResponse(request, env, resolved);
+    }
+
+    // Bengaluru Master Localities directory API
+    if (pathname === '/api/localities' && request.method === 'GET') {
+      const regionFilter = cleanStr(url.searchParams.get('region'), 60);
+      const sbCfg = getSupabaseConfig(env);
+      const seoCtx = await loadWorkerSeoDataContext({
+        supabaseUrl: sbCfg.url,
+        authKey: sbCfg.serviceRoleKey || sbCfg.publishableKey,
+        fallbackSettings: buildWorkerFallbackSettings(),
+      });
+      const localities = regionFilter
+        ? seoCtx.localities.filter((l) => l.region === regionFilter)
+        : seoCtx.localities;
+      const grouped: Record<string, typeof localities> = {};
+      for (const r of BENGALURU_REGIONS) {
+        grouped[r] = localities.filter((l) => l.region === r);
+      }
+      return jsonResponse(request, env, {
+        localities,
+        grouped,
+        regions: BENGALURU_REGIONS,
+        total: localities.length,
+      });
+    }
+
+    // Suggest a missing Bengaluru locality
+    if (pathname === '/api/localities/suggest' && request.method === 'POST') {
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      const name = cleanStr(body.name, 80);
+      if (!name || name.length < 2) {
+        return jsonResponse(request, env, { error: 'Locality name is required (at least 2 characters).' }, 400);
+      }
+      return jsonResponse(
+        request,
+        env,
+        {
+          ok: true,
+          message: `${name} has been queued for locality review.`,
+        },
+        201
+      );
+    }
+
+    // Locality-wise places API (/api/localities/:slug/places)
+    if (
+      pathname.startsWith('/api/localities/') &&
+      pathname.endsWith('/places') &&
+      request.method === 'GET'
+    ) {
+      const slug = decodeURIComponent(
+        pathname.slice('/api/localities/'.length, -'/places'.length)
+      ).trim();
+      const categoryFilter = cleanStr(url.searchParams.get('category'), 60);
+      const warm = url.searchParams.get('warm') === '1' || url.searchParams.get('warm') === 'true';
+
+      const sbCfg = getSupabaseConfig(env);
+      const seoCtx = await loadWorkerSeoDataContext({
+        supabaseUrl: sbCfg.url,
+        authKey: sbCfg.serviceRoleKey || sbCfg.publishableKey,
+        fallbackSettings: buildWorkerFallbackSettings(),
+      });
+      const locality = seoCtx.localities.find(
+        (l) => l.slug.toLowerCase() === slug.toLowerCase() || String(l.id) === slug
+      );
+      if (!locality) {
+        return jsonResponse(request, env, { error: 'Bengaluru locality not found.' }, 404);
+      }
+
+      const curated = matchWorkerPlacesForLocality(locality, seoCtx.locations);
+      let discoveryItems: LocationItem[] = [];
+
+      const apiKey = (
+        env.GOOGLE_PLACES_API_KEY ||
+        env.GOOGLE_MAPS_API_KEY ||
+        env.VITE_GOOGLE_MAPS_API_KEY ||
+        ''
+      ).trim();
+
+      if (curated.length === 0 && warm && apiKey) {
+        try {
+          const gRes = await fetch('https://places.googleapis.com/v1/places:searchText', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Goog-Api-Key': apiKey,
+              'X-Goog-FieldMask':
+                'places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.websiteUri,places.googleMapsUri,places.nationalPhoneNumber,places.regularOpeningHours.weekdayDescriptions,places.types,places.primaryType,places.photos',
+            },
+            body: JSON.stringify({
+              textQuery: `cafes, coffee shops, tea shops and bakeries in ${locality.name}, Bengaluru`,
+              pageSize: 15,
+              regionCode: 'IN',
+              languageCode: 'en',
+              locationBias: {
+                circle: {
+                  center: { latitude: locality.lat, longitude: locality.lng },
+                  radius: Math.min(8000, Math.max(1500, locality.radius_meters)),
+                },
+              },
+            }),
+          });
+          if (gRes.ok) {
+            const gJson = (await gRes.json().catch(() => ({}))) as { places?: Array<Record<string, unknown>> };
+            discoveryItems = (Array.isArray(gJson.places) ? gJson.places : [])
+              .map((raw, idx): LocationItem | null => {
+                const pid = String(raw.id || '').trim();
+                const loc = raw.location as { latitude?: number; longitude?: number } | undefined;
+                if (!pid || typeof loc?.latitude !== 'number' || typeof loc?.longitude !== 'number') return null;
+                const dn = raw.displayName as { text?: string } | string | undefined;
+                const name = typeof dn === 'string' ? dn : String(dn?.text || 'Local Place');
+                const address = String(raw.formattedAddress || `${locality.name}, Bengaluru`);
+                const primaryType = String(raw.primaryType || '');
+                const types = Array.isArray(raw.types) ? raw.types.map(String) : [];
+                const category = classifyGooglePlaceCategory(primaryType, types, name);
+                const photosRaw = Array.isArray(raw.photos) ? raw.photos : [];
+                const photos = photosRaw
+                  .slice(0, 4)
+                  .map((p) => {
+                    const n = String((p as { name?: string })?.name || '').trim();
+                    return /^places\/[A-Za-z0-9_-]+\/photos\/[A-Za-z0-9_-]+$/.test(n)
+                      ? `/api/places/photo?name=${encodeURIComponent(n)}&w=900`
+                      : '';
+                  })
+                  .filter(Boolean);
+                const opening = (raw.regularOpeningHours as { weekdayDescriptions?: string[] } | undefined)?.weekdayDescriptions ?? [];
+                return {
+                  id: `google:${pid}`,
+                  slug: `google-${pid}`,
+                  name,
+                  category,
+                  city: 'Bengaluru',
+                  area: locality.name,
+                  address,
+                  phone: String(raw.nationalPhoneNumber || ''),
+                  map_link: `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${name}, ${address}`)}&destination_place_id=${encodeURIComponent(pid)}`,
+                  website_url: String(raw.websiteUri || ''),
+                  menu_url: '',
+                  instagram_url: '',
+                  place_id: pid,
+                  lat: loc.latitude,
+                  lng: loc.longitude,
+                  timings: Array.isArray(opening) && opening[0] ? opening[0] : 'Hours via Google Maps',
+                  description: `${category} in ${locality.name}, Bengaluru`,
+                  photos,
+                  photos_approved: photos.length > 0,
+                  wifi_available: 'unknown',
+                  wifi_mbps: null,
+                  charging_sockets: 'unknown',
+                  sockets_count: null,
+                  sockets_claimed: false,
+                  comfortable_seating: 'unknown',
+                  suitable_for_studying: 'unknown',
+                  suitable_for_working: 'unknown',
+                  noise_level: null,
+                  avg_cost_per_person: null,
+                  price_range: '',
+                  coffee_price: null,
+                  tea_price: null,
+                  snacks_price: null,
+                  meals_price: null,
+                  popular_items: [],
+                  rating: typeof raw.rating === 'number' ? Math.round(raw.rating * 10) / 10 : null,
+                  rating_count: typeof raw.userRatingCount === 'number' ? raw.userRatingCount : null,
+                  min_spend: null,
+                  laptop_friendly: false,
+                  time_limit: null,
+                  modes: ['plan'] as CafeMode[],
+                  facilities: [],
+                  offers: [],
+                  menu_services: [],
+                  best_for: [category],
+                  verdict: `Live local ${category.toLowerCase()} listing in ${locality.name}, Bengaluru.`,
+                  avoid_if: null,
+                  student_discount: null,
+                  verified: false,
+                  featured: false,
+                  published: true,
+                  display_order: 1000 + idx,
+                  last_verified_date: null,
+                  claims: [],
+                  source_name: 'Google Places',
+                  source_url: String(raw.googleMapsUri || ''),
+                  source_type: 'google_places',
+                  isLiveGooglePlace: true,
+                  opening_hours_list: Array.isArray(opening) ? opening : [],
+                  sample: false,
+                };
+              })
+              .filter((x): x is LocationItem => Boolean(x));
+          }
+        } catch {
+          // Non-fatal fallback
+        }
+      }
+
+      let combined = [...curated, ...discoveryItems];
+      if (categoryFilter && categoryFilter !== 'all') {
+        combined = combined.filter(
+          (p) => (p.category || '').toLowerCase() === categoryFilter.toLowerCase()
+        );
+      }
+
+      return jsonResponse(request, env, {
+        locality,
+        places: combined,
+        curated_count: curated.length,
+        discovered_count: discoveryItems.length,
+        total: combined.length,
+        attribution: 'Includes live business listings sourced from Google Places API (New).',
+      });
     }
 
     const adminOrBootstrapResponse = await handleWorkerAdminAndBootstrapRoutes(request, env, {

@@ -1743,24 +1743,25 @@ export function getDb(): DatabaseSync {
     const insNav = db.prepare(
       'INSERT INTO navigation_items (location, label, url, sort_order, visible, is_external) VALUES (?, ?, ?, ?, 1, 0)'
     );
-    insNav.run('header', 'Explore Cafes', '/locations', 1);
+    insNav.run('header', 'Explore Cafes', '/discover', 1);
     insNav.run('header', 'Cafe Finder', '/finder', 2);
-    insNav.run('header', 'Cafe Map', '/locations?view=map', 3);
+    insNav.run('header', 'Cafe Map', '/discover?view=map', 3);
     insNav.run('header', 'Pricing', '/pricing', 4);
     insNav.run('header', 'About', '/about', 5);
     insNav.run('header', 'Contact', '/contact', 6);
 
-    insNav.run('footer', 'Explore Cafes', '/locations', 1);
+    insNav.run('footer', 'Explore Cafes', '/discover', 1);
     insNav.run('footer', 'Interactive Cafe Finder', '/finder', 2);
-    insNav.run('footer', 'Interactive Cafe Map', '/locations?view=map', 3);
+    insNav.run('footer', 'Interactive Cafe Map', '/discover?view=map', 3);
     insNav.run('footer', 'Plans & Pricing', '/pricing', 4);
     insNav.run('footer', 'About & FAQs', '/about', 5);
     insNav.run('footer', 'Submit / Update Cafe', '/submit', 6);
     insNav.run('footer', 'For Cafe Owners', '/owners', 7);
     insNav.run('footer', 'Admin Login', '/admin/login', 8);
   } else {
-    // Rename legacy "Locations" label to "Explore Cafes" if default
-    db.exec("UPDATE navigation_items SET label = 'Explore Cafes' WHERE location = 'header' AND label = 'Locations' AND url = '/locations'");
+    // Normalize legacy /locations default navigation URLs to canonical /discover
+    db.exec("UPDATE navigation_items SET label = 'Explore Cafes', url = '/discover' WHERE url = '/locations'");
+    db.exec("UPDATE navigation_items SET url = '/discover?view=map' WHERE url = '/locations?view=map'");
     const hasFinderHeader = db
       .prepare("SELECT COUNT(*) as cnt FROM navigation_items WHERE location = 'header' AND url = '/finder'")
       .get() as { cnt: number };
@@ -1782,7 +1783,7 @@ export function getDb(): DatabaseSync {
       .get() as { cnt: number };
     if (hasMapLink.cnt === 0) {
       db.prepare(
-        "INSERT INTO navigation_items (location, label, url, sort_order, visible, is_external) VALUES ('footer', 'Interactive Cafe Map', '/locations?view=map', 3, 1, 0)"
+        "INSERT INTO navigation_items (location, label, url, sort_order, visible, is_external) VALUES ('footer', 'Interactive Cafe Map', '/discover?view=map', 3, 1, 0)"
       ).run();
     }
     const hasHeaderPricing = db
@@ -2089,6 +2090,7 @@ export function getDb(): DatabaseSync {
     ['/snacks-and-bakeries-in-bengaluru', '/bakeries-in-bengaluru'],
     ['/work-friendly-cafes-in-bengaluru', '/laptop-friendly-cafes-in-bengaluru'],
     ['/study-cafes-in-bengaluru', '/study-friendly-cafes-in-bengaluru'],
+    ['/cafes-with-charging-sockets-in-bengaluru', '/cafes-with-charging-points-in-bengaluru'],
     ['/locations', '/discover'],
   ];
   for (const [src, tgt] of seedRedirects) {

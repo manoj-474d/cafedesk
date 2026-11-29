@@ -1,6 +1,23 @@
 import { CAFES } from '../src/data/cafes.ts';
 import { SITE_CONFIG } from '../src/config/constants.ts';
-import type { LocationItem, NavigationItem, SiteSettings } from '../src/types/cms.ts';
+import { BENGALURU_REGIONS } from '../src/config/localities.ts';
+import {
+  DEFAULT_WORKER_SEO_KEYWORDS,
+  DEFAULT_WORKER_SEO_REDIRECTS,
+  invalidateWorkerSeoCache,
+  loadWorkerSeoDataContext,
+  normalizeWorkerPath,
+  runWorkerTechnicalSeoAudit,
+} from './workerSeo.ts';
+import type {
+  LocationItem,
+  NavigationItem,
+  SeoKeywordMappingRecord,
+  SeoPageOverrideRecord,
+  SeoPageType,
+  SeoRedirectRecord,
+  SiteSettings,
+} from '../src/types/cms.ts';
 
 export interface AdminWorkerEnv {
   SUPABASE_URL?: string;
@@ -483,7 +500,7 @@ async function requireWorkerAdmin(
   return { ok: true, admin };
 }
 
-function buildWorkerFallbackSettings(): SiteSettings {
+export function buildWorkerFallbackSettings(): SiteSettings {
   return {
     brand_name: 'Cafe Desk',
     brand_tagline: 'Bengaluru Cafe Discovery Platform',
@@ -509,11 +526,11 @@ function buildWorkerFallbackSettings(): SiteSettings {
     hero_image_url: '/src/assets/images/hero_cafedesk_interior_1794976059561.jpg',
     hero_bg_image_url: '/src/assets/images/hero_cafedesk_interior_1794976059561.jpg',
     hero_cta_primary_label: 'Explore Cafes',
-    hero_cta_primary_link: '/locations',
+    hero_cta_primary_link: '/discover',
     hero_cta_secondary_label: 'Find Near Me',
-    hero_cta_secondary_link: '/locations?nearby=1',
+    hero_cta_secondary_link: '/discover?nearby=1',
     hero_cta_tertiary_label: 'Explore Map',
-    hero_cta_tertiary_link: '/locations?view=map',
+    hero_cta_tertiary_link: '/discover?view=map',
     homepage_sections: [
       { key: 'hero', label: 'Hero, Quick Search & Filter Chips', visible: true, order: 1 },
       { key: 'announcements', label: 'Discovery Highlights Strip', visible: true, order: 2 },
@@ -527,7 +544,7 @@ function buildWorkerFallbackSettings(): SiteSettings {
     banner_enabled: true,
     banner_text: 'Discover Bengaluru cafes by budget (₹50–₹500+), Wi-Fi, sockets, food & live distance.',
     banner_cta_label: 'Open Cafe Map',
-    banner_link: '/locations?view=map',
+    banner_link: '/discover?view=map',
     announcements: [],
     about_heading: 'Built for people who choose a cafe by its coffee, budget, and focus.',
     about_lead:
@@ -547,12 +564,12 @@ function buildWorkerFallbackSettings(): SiteSettings {
     contact_hours: 'Mon – Sun · 9:00 AM to 8:00 PM IST',
     contact_map_url: 'https://maps.google.com/?q=Bengaluru',
     editorial_gallery: [],
-    seo_home_title: 'Cafe Desk – Find Your Perfect Cafe in Bengaluru',
+    seo_home_title: 'CafeDesk – Discover Best Cafes in Bengaluru | Affordable Cafes Near You',
     seo_home_description:
-      'Discover nearby Bengaluru cafes for coffee, tea, studying, casual meetings, and remote working.',
-    seo_locations_title: 'Explore Bengaluru Cafes & Interactive Map | Cafe Desk',
+      'Discover cafes in Bengaluru with CafeDesk. Explore affordable cafes, coffee shops, tea spots, menus, laptop-friendly spaces, Wi-Fi facilities and nearby places.',
+    seo_locations_title: 'Discover Best Cafes in Bengaluru – Directory & Map | Cafe Desk',
     seo_locations_description:
-      'Find cafes near you across Indiranagar, Koramangala, Jayanagar, Banashankari, Malleshwaram & more.',
+      'Browse verified Bengaluru cafes, coffee shops, tea counters, and bakeries by neighbourhood, budget (₹50–₹500+), Wi-Fi availability, and live distance.',
     seo_about_title: 'About Cafe Desk & Discovery Standards',
     seo_about_description:
       'Learn how Cafe Desk helps Bengaluru students and remote workers find reliable cafes.',
@@ -779,12 +796,61 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
       'site_settings',
       {}
     );
+    const mergedSettings: SiteSettings = { ...defaultSettings, ...storedSettings };
+    if (
+      mergedSettings.seo_home_title === 'Cafe Desk – Find Your Perfect Cafe in Bengaluru' ||
+      mergedSettings.seo_home_title === 'CafeDesk – Find your desk, find your cafe in Bengaluru'
+    ) {
+      mergedSettings.seo_home_title = defaultSettings.seo_home_title;
+    }
+    if (
+      mergedSettings.seo_home_description ===
+        'Discover nearby Bengaluru cafes for coffee, tea, studying, casual meetings, and remote working.' ||
+      mergedSettings.seo_home_description ===
+        'Verified work and study-friendly cafes in Bengaluru with real WiFi speeds, plug points, noise levels, and cost details.'
+    ) {
+      mergedSettings.seo_home_description = defaultSettings.seo_home_description;
+    }
+    if (mergedSettings.hero_cta_primary_link === '/locations') {
+      mergedSettings.hero_cta_primary_link = '/discover';
+    }
+    if (mergedSettings.hero_cta_secondary_link === '/locations?nearby=1') {
+      mergedSettings.hero_cta_secondary_link = '/discover?nearby=1';
+    }
+    if (mergedSettings.hero_cta_tertiary_link === '/locations?view=map') {
+      mergedSettings.hero_cta_tertiary_link = '/discover?view=map';
+    }
+    if (mergedSettings.banner_link === '/locations?view=map') {
+      mergedSettings.banner_link = '/discover?view=map';
+    }
+
     const storedNav = await getCmsKvValue<NavigationItem[] | null>(
       env,
       bridge,
       'navigation_items',
       null
     );
+    const defaultNav: NavigationItem[] = [
+      { id: 1, location: 'header', label: 'Explore Cafes', url: '/discover', sort_order: 1, visible: true, is_external: false },
+      { id: 2, location: 'header', label: 'Cafe Finder', url: '/finder', sort_order: 2, visible: true, is_external: false },
+      { id: 3, location: 'header', label: 'Cafe Map', url: '/discover?view=map', sort_order: 3, visible: true, is_external: false },
+      { id: 4, location: 'header', label: 'Pricing', url: '/pricing', sort_order: 4, visible: true, is_external: false },
+      { id: 5, location: 'header', label: 'About', url: '/about', sort_order: 5, visible: true, is_external: false },
+      { id: 6, location: 'header', label: 'Contact', url: '/contact', sort_order: 6, visible: true, is_external: false },
+    ];
+    const normalizedNav =
+      Array.isArray(storedNav) && storedNav.length > 0
+        ? storedNav.map((n) => ({
+            ...n,
+            url:
+              n.url === '/locations'
+                ? '/discover'
+                : n.url === '/locations?view=map'
+                ? '/discover?view=map'
+                : n.url,
+          }))
+        : defaultNav;
+
     const storedLocations = await getCmsKvValue<LocationItem[] | null>(
       env,
       bridge,
@@ -795,15 +861,8 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
       locations: Array.isArray(storedLocations) && storedLocations.length > 0
         ? storedLocations
         : buildDefaultWorkerLocations(),
-      settings: { ...defaultSettings, ...storedSettings },
-      navigation: Array.isArray(storedNav) && storedNav.length > 0
-        ? storedNav
-        : [
-            { id: 1, location: 'header', label: 'Explore Cafes', url: '/locations', sort_order: 1, visible: true, is_external: false },
-            { id: 2, location: 'header', label: 'Cafe Map', url: '/locations?view=map', sort_order: 2, visible: true, is_external: false },
-            { id: 3, location: 'header', label: 'About', url: '/about', sort_order: 3, visible: true, is_external: false },
-            { id: 4, location: 'header', label: 'Contact', url: '/contact', sort_order: 4, visible: true, is_external: false },
-          ],
+      settings: mergedSettings,
+      navigation: normalizedNav,
       testimonials: [],
       media: [],
     });
@@ -1556,6 +1615,7 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
         503
       );
     }
+    invalidateWorkerSeoCache();
     await recordWorkerActivity(env, bridge, currentAdmin.username, 'Saved CMS & website settings', 'Global configuration');
     return bridge.jsonResponse(request, env, { settings: merged });
   }
@@ -1569,10 +1629,12 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
 
   if (pathname === '/api/admin/navigation' && request.method === 'GET') {
     const nav = await getCmsKvValue<NavigationItem[]>(env, bridge, 'navigation_items', [
-      { id: 1, location: 'header', label: 'Explore Cafes', url: '/locations', sort_order: 1, visible: true, is_external: false },
-      { id: 2, location: 'header', label: 'Cafe Map', url: '/locations?view=map', sort_order: 2, visible: true, is_external: false },
-      { id: 3, location: 'header', label: 'About', url: '/about', sort_order: 3, visible: true, is_external: false },
-      { id: 4, location: 'header', label: 'Contact', url: '/contact', sort_order: 4, visible: true, is_external: false },
+      { id: 1, location: 'header', label: 'Explore Cafes', url: '/discover', sort_order: 1, visible: true, is_external: false },
+      { id: 2, location: 'header', label: 'Cafe Finder', url: '/finder', sort_order: 2, visible: true, is_external: false },
+      { id: 3, location: 'header', label: 'Cafe Map', url: '/discover?view=map', sort_order: 3, visible: true, is_external: false },
+      { id: 4, location: 'header', label: 'Pricing', url: '/pricing', sort_order: 4, visible: true, is_external: false },
+      { id: 5, location: 'header', label: 'About', url: '/about', sort_order: 5, visible: true, is_external: false },
+      { id: 6, location: 'header', label: 'Contact', url: '/contact', sort_order: 6, visible: true, is_external: false },
     ]);
     return bridge.jsonResponse(request, env, { navigation: nav });
   }
@@ -1965,6 +2027,7 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
     if (!saved) {
       return bridge.jsonResponse(request, env, { error: 'Could not save cafe right now.' }, 503);
     }
+    invalidateWorkerSeoCache();
     await recordWorkerActivity(env, bridge, currentAdmin.username, 'Created cafe listing', created.name || id);
     return bridge.jsonResponse(request, env, { cafe: created }, 201);
   }
@@ -1980,6 +2043,7 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
       if (!saved) {
         return bridge.jsonResponse(request, env, { error: 'Could not delete cafe right now.' }, 503);
       }
+      invalidateWorkerSeoCache();
       await recordWorkerActivity(env, bridge, currentAdmin.username, 'Deleted cafe listing', cafeId);
       return bridge.jsonResponse(request, env, { ok: true });
     }
@@ -1989,8 +2053,248 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
     if (!saved) {
       return bridge.jsonResponse(request, env, { error: 'Could not update cafe right now.' }, 503);
     }
+    invalidateWorkerSeoCache();
     await recordWorkerActivity(env, bridge, currentAdmin.username, 'Updated cafe listing', cafeId);
     return bridge.jsonResponse(request, env, { cafe: next.find((c) => c.id === cafeId) ?? null });
+  }
+
+  // Admin SEO Control Centre endpoints (Worker parity with server/seoRoutes.ts)
+  if (pathname === '/api/admin/seo/overview' && request.method === 'GET') {
+    const sbCfg = bridge.getSupabaseConfig(env);
+    const baseUrl =
+      url.hostname === 'cafedesk.space' || url.hostname === 'www.cafedesk.space'
+        ? 'https://cafedesk.space'
+        : url.origin;
+    const ctx = await loadWorkerSeoDataContext({
+      supabaseUrl: sbCfg.url,
+      authKey: sbCfg.serviceRoleKey || sbCfg.publishableKey,
+      fallbackSettings: buildWorkerFallbackSettings(),
+    });
+    const { audit, candidateRoutes } = runWorkerTechnicalSeoAudit(baseUrl, ctx);
+    return bridge.jsonResponse(request, env, {
+      audit,
+      overrides: ctx.overrides,
+      keywords: ctx.keywords,
+      redirects: ctx.redirects,
+      candidateRoutes,
+      regions: BENGALURU_REGIONS,
+    });
+  }
+
+  if (pathname === '/api/admin/seo/overrides' && request.method === 'PUT') {
+    if (!isFullAdminRole(currentAdmin.role)) {
+      return bridge.jsonResponse(request, env, { error: 'Only full administrators can modify SEO overrides.' }, 403);
+    }
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const rawPath = bridge.cleanStr(body.path, 200);
+    if (!rawPath || !rawPath.startsWith('/')) {
+      return bridge.jsonResponse(request, env, { error: 'Valid path starting with / is required.' }, 400);
+    }
+    const cleanPath = normalizeWorkerPath(rawPath);
+    const robotsRaw = bridge.cleanStr(body.robots_directive, 40);
+    const robotsDirective =
+      robotsRaw === 'noindex,follow' || robotsRaw === 'noindex,nofollow'
+        ? robotsRaw
+        : 'index,follow';
+    const pageTypeRaw = bridge.cleanStr(body.page_type, 20);
+    const pageType: SeoPageType =
+      pageTypeRaw === 'intent' ||
+      pageTypeRaw === 'locality' ||
+      pageTypeRaw === 'combo' ||
+      pageTypeRaw === 'cafe' ||
+      pageTypeRaw === 'guide'
+        ? pageTypeRaw
+        : 'static';
+    const faqs = Array.isArray(body.faqs)
+      ? body.faqs
+          .filter((f): f is { question: unknown; answer: unknown } => Boolean(f && typeof f === 'object'))
+          .map((f) => ({
+            question: bridge.cleanStr(f.question, 240),
+            answer: bridge.cleanStr(f.answer, 800),
+          }))
+          .filter((f) => f.question && f.answer)
+      : [];
+
+    const existing = await getCmsKvValue<SeoPageOverrideRecord[]>(env, bridge, 'seo_overrides', []);
+    const savedRecord: SeoPageOverrideRecord = {
+      path: cleanPath,
+      page_type: pageType,
+      seo_title: bridge.cleanStr(body.seo_title, 180),
+      meta_description: bridge.cleanStr(body.meta_description, 320),
+      canonical_url: bridge.cleanStr(body.canonical_url, 240),
+      robots_directive: robotsDirective,
+      h1_override: bridge.cleanStr(body.h1_override, 180),
+      intro_copy: bridge.cleanStr(body.intro_copy, 1200),
+      faqs,
+      include_in_sitemap: body.include_in_sitemap !== false,
+      target_keyword: bridge.cleanStr(body.target_keyword, 160),
+      search_intent_group: bridge.cleanStr(body.search_intent_group, 80),
+      published: body.published !== false,
+      updated_at: Date.now(),
+    };
+    const next = [savedRecord, ...existing.filter((o) => normalizeWorkerPath(o.path) !== cleanPath)];
+    const ok = await setCmsKvValue(env, bridge, 'seo_overrides', next);
+    if (!ok) {
+      return bridge.jsonResponse(request, env, { error: 'Unable to save SEO override.' }, 503);
+    }
+    invalidateWorkerSeoCache();
+    await recordWorkerActivity(env, bridge, currentAdmin.username, 'seo_override_updated', savedRecord.path);
+    return bridge.jsonResponse(request, env, { override: savedRecord });
+  }
+
+  if (pathname === '/api/admin/seo/overrides' && request.method === 'DELETE') {
+    if (!isFullAdminRole(currentAdmin.role)) {
+      return bridge.jsonResponse(request, env, { error: 'Only full administrators can delete SEO overrides.' }, 403);
+    }
+    const rawPath = bridge.cleanStr(url.searchParams.get('path'), 200);
+    if (!rawPath) {
+      return bridge.jsonResponse(request, env, { error: 'Path query parameter is required.' }, 400);
+    }
+    const cleanPath = normalizeWorkerPath(rawPath);
+    const existing = await getCmsKvValue<SeoPageOverrideRecord[]>(env, bridge, 'seo_overrides', []);
+    const next = existing.filter((o) => normalizeWorkerPath(o.path) !== cleanPath);
+    await setCmsKvValue(env, bridge, 'seo_overrides', next);
+    invalidateWorkerSeoCache();
+    return bridge.jsonResponse(request, env, { ok: next.length !== existing.length });
+  }
+
+  if (pathname === '/api/admin/seo/redirects' && request.method === 'POST') {
+    if (!isFullAdminRole(currentAdmin.role)) {
+      return bridge.jsonResponse(request, env, { error: 'Only full administrators can create redirects.' }, 403);
+    }
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const sourcePath = normalizeWorkerPath(bridge.cleanStr(body.source_path, 220));
+    const targetPath = bridge.cleanStr(body.target_path, 240);
+    if (!sourcePath || sourcePath === '/' || !targetPath) {
+      return bridge.jsonResponse(request, env, { error: 'Non-root source_path and target_path are required.' }, 400);
+    }
+    if (targetPath.startsWith('//') || (!targetPath.startsWith('/') && !/^https?:\/\//i.test(targetPath))) {
+      return bridge.jsonResponse(request, env, { error: 'Target path must start with / or https://.' }, 400);
+    }
+    if (normalizeWorkerPath(targetPath) === sourcePath) {
+      return bridge.jsonResponse(request, env, { error: 'Redirect source and target cannot be identical.' }, 400);
+    }
+    const now = Date.now();
+    const existing = await getCmsKvValue<SeoRedirectRecord[]>(
+      env,
+      bridge,
+      'seo_redirects',
+      DEFAULT_WORKER_SEO_REDIRECTS.map((r) => ({ ...r, active: true, hit_count: 0, created_at: now }))
+    );
+    const nextId = existing.reduce((m, r) => Math.max(m, Number(r.id || 0)), 0) + 1;
+    const savedRecord: SeoRedirectRecord = {
+      id: nextId,
+      source_path: sourcePath,
+      target_path: targetPath,
+      status_code: Number(body.status_code) === 302 ? 302 : 301,
+      active: body.active !== false,
+      hit_count: 0,
+      created_at: now,
+    };
+    const next = [savedRecord, ...existing.filter((r) => normalizeWorkerPath(r.source_path) !== sourcePath)];
+    const ok = await setCmsKvValue(env, bridge, 'seo_redirects', next);
+    if (!ok) {
+      return bridge.jsonResponse(request, env, { error: 'Unable to save redirect.' }, 503);
+    }
+    invalidateWorkerSeoCache();
+    await recordWorkerActivity(env, bridge, currentAdmin.username, 'seo_redirect_saved', sourcePath);
+    return bridge.jsonResponse(request, env, { redirect: savedRecord }, 201);
+  }
+
+  if (pathname.startsWith('/api/admin/seo/redirects/') && request.method === 'DELETE') {
+    if (!isFullAdminRole(currentAdmin.role)) {
+      return bridge.jsonResponse(request, env, { error: 'Only full administrators can delete redirects.' }, 403);
+    }
+    const id = Number(pathname.split('/').pop());
+    if (!Number.isFinite(id) || id <= 0) {
+      return bridge.jsonResponse(request, env, { error: 'Valid redirect id is required.' }, 400);
+    }
+    const existing = await getCmsKvValue<SeoRedirectRecord[]>(env, bridge, 'seo_redirects', []);
+    const next = existing.filter((r) => r.id !== id);
+    await setCmsKvValue(env, bridge, 'seo_redirects', next);
+    invalidateWorkerSeoCache();
+    return bridge.jsonResponse(request, env, { ok: next.length !== existing.length });
+  }
+
+  if (pathname === '/api/admin/seo/keywords' && request.method === 'POST') {
+    if (!isFullAdminRole(currentAdmin.role)) {
+      return bridge.jsonResponse(request, env, { error: 'Only full administrators can update keyword mappings.' }, 403);
+    }
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const keyword = bridge.cleanStr(body.keyword, 180);
+    const targetPath = normalizeWorkerPath(bridge.cleanStr(body.target_path, 200));
+    if (!keyword || !targetPath) {
+      return bridge.jsonResponse(request, env, { error: 'Keyword and target_path are required.' }, 400);
+    }
+    const now = Date.now();
+    const existing = await getCmsKvValue<SeoKeywordMappingRecord[]>(
+      env,
+      bridge,
+      'seo_keywords',
+      DEFAULT_WORKER_SEO_KEYWORDS.map((k) => ({ ...k, updated_at: now }))
+    );
+    const nextId = existing.reduce((m, k) => Math.max(m, Number(k.id || 0)), 0) + 1;
+    const savedRecord: SeoKeywordMappingRecord = {
+      id: nextId,
+      keyword,
+      intent_group: bridge.cleanStr(body.intent_group, 80) || 'Group A · High Intent',
+      target_path: targetPath,
+      notes: bridge.cleanStr(body.notes, 300),
+      gsc_clicks: body.gsc_clicks !== undefined && body.gsc_clicks !== null && body.gsc_clicks !== '' ? Number(body.gsc_clicks) : null,
+      gsc_impressions: body.gsc_impressions !== undefined && body.gsc_impressions !== null && body.gsc_impressions !== '' ? Number(body.gsc_impressions) : null,
+      gsc_position: body.gsc_position !== undefined && body.gsc_position !== null && body.gsc_position !== '' ? Number(body.gsc_position) : null,
+      updated_at: now,
+    };
+    const ok = await setCmsKvValue(env, bridge, 'seo_keywords', [savedRecord, ...existing]);
+    if (!ok) {
+      return bridge.jsonResponse(request, env, { error: 'Unable to save keyword mapping.' }, 503);
+    }
+    invalidateWorkerSeoCache();
+    return bridge.jsonResponse(request, env, { keyword: savedRecord }, 201);
+  }
+
+  if (pathname.startsWith('/api/admin/seo/keywords/') && (request.method === 'PUT' || request.method === 'DELETE')) {
+    if (!isFullAdminRole(currentAdmin.role)) {
+      return bridge.jsonResponse(request, env, { error: 'Only full administrators can update keyword mappings.' }, 403);
+    }
+    const id = Number(pathname.split('/').pop());
+    if (!Number.isFinite(id) || id <= 0) {
+      return bridge.jsonResponse(request, env, { error: 'Valid keyword id is required.' }, 400);
+    }
+    const now = Date.now();
+    const existing = await getCmsKvValue<SeoKeywordMappingRecord[]>(
+      env,
+      bridge,
+      'seo_keywords',
+      DEFAULT_WORKER_SEO_KEYWORDS.map((k) => ({ ...k, updated_at: now }))
+    );
+    if (request.method === 'DELETE') {
+      const next = existing.filter((k) => k.id !== id);
+      await setCmsKvValue(env, bridge, 'seo_keywords', next);
+      invalidateWorkerSeoCache();
+      return bridge.jsonResponse(request, env, { ok: next.length !== existing.length });
+    }
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const keyword = bridge.cleanStr(body.keyword, 180);
+    const targetPath = normalizeWorkerPath(bridge.cleanStr(body.target_path, 200));
+    if (!keyword || !targetPath) {
+      return bridge.jsonResponse(request, env, { error: 'Keyword and target_path are required.' }, 400);
+    }
+    const updated: SeoKeywordMappingRecord = {
+      id,
+      keyword,
+      intent_group: bridge.cleanStr(body.intent_group, 80) || 'Group A · High Intent',
+      target_path: targetPath,
+      notes: bridge.cleanStr(body.notes, 300),
+      gsc_clicks: body.gsc_clicks !== undefined && body.gsc_clicks !== null && body.gsc_clicks !== '' ? Number(body.gsc_clicks) : null,
+      gsc_impressions: body.gsc_impressions !== undefined && body.gsc_impressions !== null && body.gsc_impressions !== '' ? Number(body.gsc_impressions) : null,
+      gsc_position: body.gsc_position !== undefined && body.gsc_position !== null && body.gsc_position !== '' ? Number(body.gsc_position) : null,
+      updated_at: now,
+    };
+    const next = existing.map((k) => (k.id === id ? updated : k));
+    await setCmsKvValue(env, bridge, 'seo_keywords', next);
+    invalidateWorkerSeoCache();
+    return bridge.jsonResponse(request, env, { keyword: updated });
   }
 
   return bridge.jsonResponse(
