@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCms } from '../context/CmsContext';
-import { buildWhatsAppUrl } from '../utils/cafeHelpers';
+import { buildWhatsAppUrl, safeExternalHttpUrl, safeLinkHref } from '../utils/cafeHelpers';
 import { CafeAutocompleteSearch } from './CafeAutocompleteSearch';
 
 export function PublicLayout() {
@@ -178,11 +178,12 @@ export function PublicLayout() {
             aria-label="Primary navigation"
             className="hidden md:flex items-center gap-5 lg:gap-6 text-sm font-medium text-[#5c4e45]"
           >
-            {headerLinks.map((item) =>
-              item.is_external ? (
+            {headerLinks.map((item) => {
+              const safeUrl = safeLinkHref(item.url) || '/';
+              return item.is_external ? (
                 <a
                   key={item.id}
-                  href={item.url}
+                  href={safeExternalHttpUrl(item.url) || '#'}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="hover:text-[#1c1613] transition-colors whitespace-nowrap shrink-0"
@@ -192,7 +193,7 @@ export function PublicLayout() {
               ) : (
                 <NavLink
                   key={item.id}
-                  to={item.url}
+                  to={safeUrl}
                   className={({ isActive }) =>
                     `hover:text-[#1c1613] transition-colors whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-lg ${
                       isActive ? 'text-[#b45309] bg-[#fef3c7]/70 font-semibold' : ''
@@ -201,8 +202,8 @@ export function PublicLayout() {
                 >
                   {item.label}
                 </NavLink>
-              )
-            )}
+              );
+            })}
           </nav>
 
           {/* Quick Search + Account + Near Me CTA */}
@@ -289,16 +290,19 @@ export function PublicLayout() {
             aria-label="Mobile navigation"
             className="md:hidden border-t border-[#e6ddd0] bg-[#faf7f2] px-4 py-3 space-y-1 max-h-[75vh] overflow-y-auto"
           >
-            {headerLinks.map((item) => (
-              <Link
-                key={item.id}
-                to={item.url}
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center min-h-[44px] px-3 rounded-xl hover:bg-white text-sm font-medium text-[#1c1613]"
-              >
-                {item.label}
-              </Link>
-            ))}
+            {headerLinks.map((item) => {
+              const safeUrl = safeLinkHref(item.url) || '/';
+              return (
+                <Link
+                  key={item.id}
+                  to={safeUrl}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center min-h-[44px] px-3 rounded-xl hover:bg-white text-sm font-medium text-[#1c1613]"
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
             <Link
               to="/finder"
               onClick={() => setMobileMenuOpen(false)}
@@ -475,24 +479,27 @@ export function PublicLayout() {
                 Explore
               </p>
               <ul className="grid grid-cols-2 gap-x-4 gap-y-2.5 text-sm text-[#d6cbba]">
-                {footerLinks.map((item) => (
-                  <li key={item.id}>
-                    {item.is_external ? (
-                      <a
-                        href={item.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="hover:text-white transition-colors"
-                      >
-                        {item.label}
-                      </a>
-                    ) : (
-                      <Link to={item.url} className="hover:text-white transition-colors">
-                        {item.label}
-                      </Link>
-                    )}
-                  </li>
-                ))}
+                {footerLinks.map((item) => {
+                  const safeUrl = safeLinkHref(item.url) || '/';
+                  return (
+                    <li key={item.id}>
+                      {item.is_external ? (
+                        <a
+                          href={safeExternalHttpUrl(item.url) || '#'}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="hover:text-white transition-colors"
+                        >
+                          {item.label}
+                        </a>
+                      ) : (
+                        <Link to={safeUrl} className="hover:text-white transition-colors">
+                          {item.label}
+                        </Link>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
 
@@ -510,9 +517,9 @@ export function PublicLayout() {
                   <MessageCircle className="w-4 h-4 text-[#f59e0b]" aria-hidden="true" />
                   <span>WhatsApp Concierge</span>
                 </a>
-                {settings.instagram_url && (
+                {safeExternalHttpUrl(settings.instagram_url) && (
                   <a
-                    href={settings.instagram_url}
+                    href={safeExternalHttpUrl(settings.instagram_url)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-2 min-h-[36px] hover:text-white transition-colors"

@@ -85,6 +85,8 @@ import {
   getCafeSourceMeta,
   getStartingPriceLabel,
   getWorkspaceTypesForCafe,
+  safeExternalHttpUrl,
+  savePendingAuthNext,
   stripInlineRupeePrice,
   useDocumentMeta,
 } from '../utils/cafeHelpers';
@@ -208,7 +210,9 @@ export function LocationDetailPage() {
   }, [user]);
 
   useEffect(() => {
-    if (authLoading || !authenticated) {
+    if (authLoading) return;
+    if (!authenticated) {
+      savePendingAuthNext(`${routeLocation.pathname}${routeLocation.search}`);
       setServerLoading(false);
       return;
     }
@@ -221,11 +225,13 @@ export function LocationDetailPage() {
     let cancelled = false;
     setServerLoading(true);
 
-    void fetch(`/api/cafes/${encodeURIComponent(lookupKey)}`, {
-      credentials: 'include',
-      headers: getUserSessionHeaders(),
-    })
-      .then(async (res) => {
+    void (async () => {
+      try {
+        const headers = await getUserAuthHeaders();
+        const res = await fetch(resolveApiUrl(`/api/cafes/${encodeURIComponent(lookupKey)}`), {
+          credentials: 'include',
+          headers,
+        });
         if (cancelled) return;
         if (res.ok) {
           const ct = res.headers.get('content-type') || '';
@@ -235,16 +241,28 @@ export function LocationDetailPage() {
             setServerCafe(data.cafe);
           }
         }
-      })
-      .catch(() => {})
-      .finally(() => {
+      } catch {
+        // Fallback to context/live place if applicable
+      } finally {
         if (!cancelled) setServerLoading(false);
-      });
+      }
+    })();
 
     return () => {
       cancelled = true;
     };
-  }, [lookupKey, isGoogleRoute, authLoading, authenticated, isSubscribed, isExpired, isSuspended, tier]);
+  }, [
+    lookupKey,
+    isGoogleRoute,
+    authLoading,
+    authenticated,
+    isSubscribed,
+    isExpired,
+    isSuspended,
+    tier,
+    routeLocation.pathname,
+    routeLocation.search,
+  ]);
 
   const [isFollowingCafe, setIsFollowingCafe] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
@@ -421,7 +439,7 @@ export function LocationDetailPage() {
   const [contribSuccess, setContribSuccess] = useState('');
 
   const refreshCommunityFeed = async () => {
-    if (!lookupKey) return;
+    if (!lookupKey || !authenticated) return;
     try {
       const res = await fetch(resolveApiUrl(`/api/cafes/${encodeURIComponent(lookupKey)}/community`), {
         credentials: 'include',
@@ -627,23 +645,27 @@ export function LocationDetailPage() {
   const areaSeoPath = location ? getAreaSeoRoute(location.area) : null;
 
   useDocumentMeta(
-    location
+    !authenticated
+      ? `Login to Explore More – ${settings.brand_name}`
+      : location
       ? `${location.name} – ${location.area}, Bengaluru | ${settings.brand_name}`
       : isGoogleRoute && loadingGooglePlace
       ? `Loading Cafe Details – ${settings.brand_name}`
       : `Location Not Found – ${settings.brand_name}`,
-    metaDescription,
+    !authenticated
+      ? 'Create your free CafeDesk account to discover cafe details, facilities, prices, menus, and more.'
+      : metaDescription,
     {
-      canonicalPath: canonicalCafePath,
-      ogType: location ? 'place' : 'website',
+      canonicalPath: authenticated ? canonicalCafePath : undefined,
+      ogType: authenticated && location ? 'place' : 'website',
       ogImage:
-        location && location.photos_approved && location.photos.length > 0
+        authenticated && location && location.photos_approved && location.photos.length > 0
           ? location.photos[0]
           : settings.seo_og_image,
-      allowIndexing: Boolean(isCuratedCanonical && settings.seo_allow_indexing),
+      allowIndexing: false,
       googleSiteVerification: settings.google_site_verification,
       schemas:
-        isCuratedCanonical && location && canonicalCafePath
+        authenticated && isCuratedCanonical && location && canonicalCafePath
           ? [
               buildBreadcrumbSchema(origin, [
                 { name: 'Home', path: '/' },
@@ -660,13 +682,29 @@ export function LocationDetailPage() {
   );
 
   useEffect(() => {
-    if (!location) return;
+    if (!authenticated || !location) return;
     trackAnalyticsEvent('cafe_view', {
       cafe_slug: location.slug || location.id,
       cafe_name: location.name,
       area: location.area,
     });
-  }, [location?.id]);
+  }, [authenticated, location?.id]);
+
+  if (authLoading) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-24 text-center space-y-4">
+        <Loader2 className="w-8 h-8 animate-spin text-[#b45309] mx-auto" aria-hidden="true" />
+        <h1 className="font-serif-display text-2xl sm:text-3xl font-bold text-[#1c1613]">
+          Checking your CafeDesk session...
+        </h1>
+      </div>
+    );
+  }
+
+  if (!authenticated) {
+    const returnUrl = `${routeLocation.pathname}${routeLocation.search}`;
+    return <Navigate to={`/login?next=${encodeURIComponent(returnUrl)}`} replace />;
+  }
 
   if (!isGoogleRoute && serverLoading && !location) {
     return (
@@ -1161,9 +1199,9 @@ export function LocationDetailPage() {
               <span>{copiedAddress ? 'Address Copied' : 'Copy Address'}</span>
             </button>
 
-            {unlocked.amenities && location.website_url && (
+            {unlocked.amenities && safeExternalHttpUrl(location.website_url) && (
               <a
-                href={location.website_url}
+                href={safeExternalHttpUrl(location.website_url)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#1c1613] hover:bg-[#312722] text-white text-sm font-semibold transition-colors"
@@ -1174,9 +1212,9 @@ export function LocationDetailPage() {
               </a>
             )}
 
-            {unlocked.food_menu && location.menu_url && (
+            {unlocked.food_menu && safeExternalHttpUrl(location.menu_url) && (
               <a
-                href={location.menu_url}
+                href={safeExternalHttpUrl(location.menu_url)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-white border border-[#e6ddd0] hover:border-[#b45309] text-[#1c1613] text-sm font-semibold transition-colors"
@@ -1187,9 +1225,9 @@ export function LocationDetailPage() {
               </a>
             )}
 
-            {unlocked.amenities && location.instagram_url && (
+            {unlocked.amenities && safeExternalHttpUrl(location.instagram_url) && (
               <a
-                href={location.instagram_url}
+                href={safeExternalHttpUrl(location.instagram_url)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-white border border-[#e6ddd0] hover:border-[#b45309] text-[#1c1613] text-sm font-semibold transition-colors"
@@ -2531,9 +2569,9 @@ export function LocationDetailPage() {
               {location.source_name && (
                 <div className="pt-3 border-t border-[#e6ddd0] text-xs text-[#5c4e45]">
                   Source:{' '}
-                  {location.source_url ? (
+                  {safeExternalHttpUrl(location.source_url) ? (
                     <a
-                      href={location.source_url}
+                      href={safeExternalHttpUrl(location.source_url)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 font-semibold text-[#1c1613] hover:text-[#b45309] underline underline-offset-4"
@@ -3202,9 +3240,9 @@ export function LocationDetailPage() {
                 </a>
               )}
 
-              {unlocked.amenities && location.website_url && (
+              {unlocked.amenities && safeExternalHttpUrl(location.website_url) && (
                 <a
-                  href={location.website_url}
+                  href={safeExternalHttpUrl(location.website_url)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#faf7f2] border border-[#e6ddd0] hover:border-[#b45309] text-[#1c1613] text-sm font-semibold inline-flex items-center justify-between transition-colors"
@@ -3217,9 +3255,9 @@ export function LocationDetailPage() {
                 </a>
               )}
 
-              {unlocked.food_menu && location.menu_url && (
+              {unlocked.food_menu && safeExternalHttpUrl(location.menu_url) && (
                 <a
-                  href={location.menu_url}
+                  href={safeExternalHttpUrl(location.menu_url)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#faf7f2] border border-[#e6ddd0] hover:border-[#b45309] text-[#1c1613] text-sm font-semibold inline-flex items-center justify-between transition-colors"
@@ -3232,9 +3270,9 @@ export function LocationDetailPage() {
                 </a>
               )}
 
-              {unlocked.amenities && location.instagram_url && (
+              {unlocked.amenities && safeExternalHttpUrl(location.instagram_url) && (
                 <a
-                  href={location.instagram_url}
+                  href={safeExternalHttpUrl(location.instagram_url)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#faf7f2] border border-[#e6ddd0] hover:border-[#b45309] text-[#1c1613] text-sm font-semibold inline-flex items-center justify-between transition-colors"
@@ -3690,9 +3728,9 @@ export function LocationDetailPage() {
             <Lock className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Unlock Prices · ₹79</span>
           </button>
-        ) : unlocked.amenities && location.website_url ? (
+        ) : unlocked.amenities && safeExternalHttpUrl(location.website_url) ? (
           <a
-            href={location.website_url}
+            href={safeExternalHttpUrl(location.website_url)}
             target="_blank"
             rel="noopener noreferrer"
             className="flex-1 min-h-[44px] px-3 rounded-xl bg-[#1c1613] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"

@@ -224,17 +224,9 @@ const DEV_ALLOWED_ORIGINS = new Set([
   'http://127.0.0.1:5173',
 ]);
 
-function getSigningSecret(env: WorkerEnv): string {
+function getSigningSecret(env: WorkerEnv & { ALLOW_DEV_ORIGINS?: string }): string {
   const explicit = (env.SESSION_SECRET || '').trim();
   if (explicit) return explicit;
-  const { serviceRoleKey } = getSupabaseConfig(env);
-  if (serviceRoleKey) return serviceRoleKey;
-  const { keySecret } = getRazorpayCredentials(env);
-  if (keySecret) return keySecret;
-  const bootstrapPass = (env.ADMIN_BOOTSTRAP_PASSWORD || '').trim();
-  if (bootstrapPass) {
-    return `bootstrap:${bootstrapPass}:${(env.ADMIN_BOOTSTRAP_USER || 'admin').trim()}`;
-  }
   return getEphemeralIsolateSecret();
 }
 
@@ -359,42 +351,95 @@ function buildCookieHeader(
   return attrs.join('; ');
 }
 
+const WORKER_CSP = [
+  "default-src 'self'",
+  "base-uri 'self'",
+  "object-src 'none'",
+  "form-action 'self' https://checkout.razorpay.com",
+  "script-src 'self' 'unsafe-inline' https://accounts.google.com https://maps.googleapis.com https://checkout.razorpay.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  "img-src 'self' data: blob: https:",
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://maps.googleapis.com https://places.googleapis.com https://oauth2.googleapis.com https://api.razorpay.com https://lumberjack.razorpay.com",
+  "frame-src 'self' https://accounts.google.com https://api.razorpay.com https://checkout.razorpay.com",
+].join('; ');
+
+const workerRateBuckets = new Map<string, number[]>();
+
+function checkWorkerRateLimit(
+  key: string,
+  maxAttempts: number,
+  windowMs: number
+): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  const timestamps = (workerRateBuckets.get(key) || []).filter((t) => now - t < windowMs);
+  if (timestamps.length >= maxAttempts) {
+    const oldest = timestamps[0] ?? now;
+    const retryAfterSec = Math.max(1, Math.ceil((oldest + windowMs - now) / 1000));
+    workerRateBuckets.set(key, timestamps);
+    return { allowed: false, retryAfterSec };
+  }
+  timestamps.push(now);
+  workerRateBuckets.set(key, timestamps);
+  if (workerRateBuckets.size > 4000) {
+    const firstKey = workerRateBuckets.keys().next().value;
+    if (firstKey) workerRateBuckets.delete(firstKey);
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+function getWorkerClientIp(req: Request): string {
+  return (
+    req.headers.get('cf-connecting-ip') ||
+    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    'unknown'
+  ).slice(0, 64);
+}
+
 function applySecurityHeaders(headers: Headers, isHttps: boolean): void {
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-  headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
+  headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self), payment=(self)');
+  headers.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  headers.set('Content-Security-Policy', WORKER_CSP);
   headers.set('X-XSS-Protection', '0');
   if (isHttps) {
     headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }
 }
 
-function isAllowedCorsOrigin(origin: string, reqUrl: string, env: WorkerEnv): boolean {
+function isAllowedCorsOrigin(
+  origin: string,
+  reqUrl: string,
+  env: WorkerEnv & { ALLOW_DEV_ORIGINS?: string }
+): boolean {
   const allowedList = (env.ALLOWED_ORIGINS || '')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
-  const reqOrigin = new URL(reqUrl).origin;
+  const parsedReq = new URL(reqUrl);
+  const reqOrigin = parsedReq.origin;
+  const isLocalHost = parsedReq.hostname === 'localhost' || parsedReq.hostname === '127.0.0.1';
+  const allowDevOrigins = isLocalHost || env.ALLOW_DEV_ORIGINS === 'true';
   return (
     origin === reqOrigin ||
     origin === 'https://cafedesk.space' ||
     origin === 'https://www.cafedesk.space' ||
     (origin.startsWith('https://') && origin.endsWith('.cafedesk.space')) ||
-    DEV_ALLOWED_ORIGINS.has(origin) ||
+    (allowDevOrigins && DEV_ALLOWED_ORIGINS.has(origin)) ||
     allowedList.includes(origin)
   );
 }
 
 function corsHeadersFor(req: Request, env: WorkerEnv): HeadersInit {
   const origin = req.headers.get('origin');
-  const headers: Record<string, string> = {
-    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers':
-      'Content-Type, Authorization, X-CafeDesk-Session, X-CSRF-Token',
-    'Access-Control-Allow-Credentials': 'true',
-  };
+  const headers: Record<string, string> = {};
   if (origin && isAllowedCorsOrigin(origin, req.url, env)) {
     headers['Access-Control-Allow-Origin'] = origin;
+    headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, PATCH, DELETE, OPTIONS';
+    headers['Access-Control-Allow-Headers'] =
+      'Content-Type, Authorization, X-CafeDesk-Session, X-CSRF-Token';
+    headers['Access-Control-Allow-Credentials'] = 'true';
     headers['Vary'] = 'Origin';
   }
   return headers;
@@ -411,6 +456,7 @@ function jsonResponse(
   const headers = new Headers({
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
+    'X-Robots-Tag': 'noindex, nofollow, noarchive',
     ...corsHeadersFor(req, env),
   });
   applySecurityHeaders(headers, isHttps);
@@ -817,6 +863,23 @@ export default {
       // 1. Canonical host enforcement (www.cafedesk.space -> https://cafedesk.space)
       if (url.hostname === 'www.cafedesk.space') {
         return Response.redirect(`https://cafedesk.space${pathname}${url.search}`, 301);
+      }
+
+      // Block direct access to sensitive config, database, or internal files
+      const lowerPath = pathname.toLowerCase();
+      if (
+        lowerPath.startsWith('/.env') ||
+        lowerPath.startsWith('/.git') ||
+        lowerPath.startsWith('/server/') ||
+        lowerPath.startsWith('/data/') ||
+        lowerPath.startsWith('/supabase/') ||
+        lowerPath === '/package.json' ||
+        lowerPath === '/bun.lock' ||
+        lowerPath === '/tsconfig.json' ||
+        lowerPath === '/wrangler.jsonc' ||
+        /\.(?:db|db-wal|db-shm|sqlite|sqlite3|sql|bak)$/i.test(lowerPath)
+      ) {
+        return new Response('Not found', { status: 404 });
       }
 
       // 2. Fast pass-through for static Vite assets, images, fonts & manifest files
@@ -1914,6 +1977,17 @@ export default {
 
     // Google Places API (New) Worker Proxy Endpoints
     if (pathname.startsWith('/api/places/')) {
+      const ip = getWorkerClientIp(request);
+      const placesLimit = checkWorkerRateLimit(`worker-places:${ip}`, 45, 60 * 1000);
+      if (!placesLimit.allowed) {
+        return jsonResponse(
+          request,
+          env,
+          { code: 'RATE_LIMITED', error: 'Too many places requests. Please wait a moment.' },
+          429
+        );
+      }
+
       const apiKey = (
         env.GOOGLE_PLACES_API_KEY ||
         env.GOOGLE_MAPS_API_KEY ||
@@ -2076,8 +2150,22 @@ export default {
       }
 
       if (pathname === '/api/places/details' && request.method === 'GET') {
+        const resolved = await resolveWorkerUser(request, env);
+        if (!resolved) {
+          return jsonResponse(
+            request,
+            env,
+            {
+              error: 'Login to Explore More! Sign in to view live place details.',
+              authRequired: true,
+            },
+            401
+          );
+        }
         const placeId = (url.searchParams.get('placeId') || '').replace(/^google:/, '').trim();
-        if (!placeId) return jsonResponse(request, env, { error: 'placeId required.' }, 400);
+        if (!placeId || !/^[A-Za-z0-9_-]{8,128}$/.test(placeId)) {
+          return jsonResponse(request, env, { error: 'Valid placeId required.' }, 400);
+        }
         const gRes = await fetch(
           `https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}?languageCode=en`,
           {
@@ -2127,18 +2215,54 @@ export default {
     }
 
     if (pathname === '/api/corrections' && request.method === 'POST') {
+      const ip = getWorkerClientIp(request);
+      const rl = checkWorkerRateLimit(`worker-corr:${ip}`, 10, 15 * 60 * 1000);
+      if (!rl.allowed) {
+        return jsonResponse(
+          request,
+          env,
+          { error: `Too many reports right now. Please try again in ${rl.retryAfterSec} seconds.` },
+          429
+        );
+      }
+
       const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      const cafeKey = cleanStr(body.cafeKey, 140);
+      const cafeName = cleanStr(body.cafeName, 140);
+      const allowedIssueTypes = new Set([
+        'wrong_address',
+        'changed_hours',
+        'closed_business',
+        'incorrect_phone',
+        'incorrect_category',
+        'wifi_or_sockets',
+        'other',
+      ]);
+      const rawIssue = cleanStr(body.issueType, 40);
+      const issueType = allowedIssueTypes.has(rawIssue) ? rawIssue : 'wrong_address';
+      const details = cleanStr(body.details, 1500);
+      const suggestedValue = cleanStr(body.suggestedValue, 300);
+
+      if (!cafeKey || !cafeName || details.length < 5) {
+        return jsonResponse(
+          request,
+          env,
+          { error: 'Cafe name, identifier, and details (min 5 characters) are required.' },
+          400
+        );
+      }
+
       const resolved = await resolveWorkerUser(request, env);
       const res = await supabaseServiceRest(env, 'community_corrections', {
         method: 'POST',
         body: JSON.stringify({
-          cafe_key: String(body.cafeKey || ''),
-          cafe_name: String(body.cafeName || ''),
-          issue_type: String(body.issueType || 'wrong_address'),
-          details: String(body.details || ''),
-          suggested_value: String(body.suggestedValue || ''),
-          reporter_name: String(body.reporterName || resolved?.session.name || 'Community Member'),
-          reporter_email: String(body.reporterEmail || resolved?.session.email || ''),
+          cafe_key: cafeKey,
+          cafe_name: cafeName,
+          issue_type: issueType,
+          details,
+          suggested_value: suggestedValue,
+          reporter_name: cleanStr(body.reporterName || resolved?.session.name || 'Community Member', 80),
+          reporter_email: cleanStr(body.reporterEmail || resolved?.session.email || '', 160),
           user_id: resolved?.session.sub || null,
         }),
       });
@@ -2376,6 +2500,237 @@ export default {
         total: combined.length,
         attribution: 'Includes live business listings sourced from Google Places API (New).',
       });
+    }
+
+    // Auth-gated Individual Cafe Details & Community Feed in Worker mode
+    if (
+      pathname.startsWith('/api/cafes/') &&
+      request.method === 'GET' &&
+      !(env.BACKEND_ORIGIN || env.API_ORIGIN)
+    ) {
+      const resolved = await resolveWorkerUser(request, env);
+      if (!resolved) {
+        return jsonResponse(
+          request,
+          env,
+          {
+            error: 'Login to Explore More! Please sign in to view full cafe details.',
+            authRequired: true,
+          },
+          401
+        );
+      }
+
+      const plans = await fetchPlansFromSupabaseOrDefault(env);
+      const { subscription, accountSuspended } = await fetchUserSubscriptionFromSupabase(
+        env,
+        resolved.session,
+        resolved.bearerToken,
+        plans
+      );
+      if (accountSuspended) {
+        return jsonResponse(
+          request,
+          env,
+          { error: 'Your account has been suspended by an administrator.' },
+          403
+        );
+      }
+
+      const sbCfg = getSupabaseConfig(env);
+      const seoCtx = await loadWorkerSeoDataContext({
+        supabaseUrl: sbCfg.url,
+        authKey: sbCfg.serviceRoleKey || sbCfg.publishableKey,
+        fallbackSettings: buildWorkerFallbackSettings(),
+      });
+
+      const subPerms = subscription.permissions || FREE_PERMISSIONS;
+      const rawRest = pathname.slice('/api/cafes/'.length);
+      if (rawRest.endsWith('/community')) {
+        const lookup = cleanStr(decodeURIComponent(rawRest.slice(0, -'/community'.length)), 120);
+        const cafe = seoCtx.locations.find(
+          (l) => (l.slug || '').toLowerCase() === lookup.toLowerCase() || l.id === lookup
+        );
+        const cafeKey = (cafe?.slug || cafe?.id || lookup).toLowerCase();
+        const authKey = sbCfg.serviceRoleKey || resolved.bearerToken;
+        const pricingUnlocked = Boolean(
+          subPerms.menu_pricing ||
+            seoCtx.settings.access_control?.sections?.menu_pricing === 'public'
+        );
+
+        let approvedReviews: Array<Record<string, unknown>> = [];
+        let approvedContributions: Array<Record<string, unknown>> = [];
+        if (authKey && cafeKey) {
+          const headers = {
+            apikey: sbCfg.serviceRoleKey || sbCfg.publishableKey,
+            Authorization: `Bearer ${authKey}`,
+            Accept: 'application/json',
+          };
+          const [revRes, contribRes] = await Promise.all([
+            fetch(
+              `${sbCfg.url}/rest/v1/cafe_reviews?cafe_key=eq.${encodeURIComponent(cafeKey)}&moderation_status=eq.approved&order=helpful_count.desc,created_at.desc&limit=50`,
+              { headers }
+            ).catch(() => null),
+            fetch(
+              `${sbCfg.url}/rest/v1/community_contributions?cafe_key=eq.${encodeURIComponent(cafeKey)}&moderation_status=eq.approved&order=created_at.desc&limit=50`,
+              { headers }
+            ).catch(() => null),
+          ]);
+          if (revRes?.ok) {
+            approvedReviews = ((await revRes.json().catch(() => [])) as Array<Record<string, unknown>>);
+          }
+          if (contribRes?.ok) {
+            approvedContributions = ((await contribRes.json().catch(() => [])) as Array<Record<string, unknown>>);
+          }
+        }
+
+        const ratingSum = approvedReviews.reduce((acc, r) => acc + Number(r.rating || 0), 0);
+        const noiseRows = approvedReviews.filter((r) => r.noise_observed !== null && r.noise_observed !== undefined);
+        const noiseSum = noiseRows.reduce((acc, r) => acc + Number(r.noise_observed || 0), 0);
+
+        return jsonResponse(request, env, {
+          reviewsEnabled: seoCtx.settings.feature_flags?.community_reviews !== false,
+          photosEnabled: seoCtx.settings.feature_flags?.community_photos !== false,
+          pricingUnlocked,
+          summary: {
+            count: approvedReviews.length,
+            avgRating:
+              approvedReviews.length > 0
+                ? Number((ratingSum / approvedReviews.length).toFixed(1))
+                : null,
+            wifiYes: approvedReviews.filter((r) => r.wifi_confirmed === 'yes').length,
+            wifiNo: approvedReviews.filter((r) => r.wifi_confirmed === 'no').length,
+            socketsYes: approvedReviews.filter((r) => r.sockets_confirmed === 'yes').length,
+            socketsNo: approvedReviews.filter((r) => r.sockets_confirmed === 'no').length,
+            avgNoise:
+              noiseRows.length > 0 ? Number((noiseSum / noiseRows.length).toFixed(1)) : null,
+          },
+          reviews: approvedReviews,
+          myPendingReviews: [],
+          contributions: approvedContributions,
+          myPendingContributions: [],
+        });
+      }
+
+      const lookup = cleanStr(decodeURIComponent(rawRest), 120);
+      const cafe = seoCtx.locations.find(
+        (l) =>
+          l.published !== false &&
+          ((l.slug || '').toLowerCase() === lookup.toLowerCase() || l.id === lookup)
+      );
+      if (!cafe) {
+        return jsonResponse(request, env, { error: 'Cafe not found.' }, 404);
+      }
+
+      const accessRule = cafe.access_rule || 'inherit';
+      const globalAccess = seoCtx.settings.access_control;
+      const unlockedSections = {
+        wifi_details: false,
+        power_sockets: false,
+        workspace_details: false,
+        food_menu: false,
+        menu_pricing: false,
+        amenities: false,
+        subscriber_benefits: false,
+        booking: false,
+      };
+      const allowedPlans = Array.isArray(cafe.allowed_plan_ids) ? cafe.allowed_plan_ids : [];
+      const planAllowed =
+        accessRule !== 'specific_plans' ||
+        allowedPlans.length === 0 ||
+        allowedPlans.includes(subscription.plan_id);
+
+      (Object.keys(unlockedSections) as Array<keyof typeof unlockedSections>).forEach((sec) => {
+        const override = cafe.locked_sections_override?.[sec];
+        let requiresSub: boolean;
+        if (override === 'public') requiresSub = false;
+        else if (override === 'subscription') requiresSub = true;
+        else if (accessRule === 'free_public') requiresSub = false;
+        else if (accessRule === 'subscription_required' || accessRule === 'specific_plans') requiresSub = true;
+        else {
+          requiresSub =
+            globalAccess?.default_rule === 'subscription_required'
+              ? globalAccess?.sections?.[sec] !== 'public'
+              : globalAccess?.sections?.[sec] === 'subscription';
+        }
+        unlockedSections[sec] = Boolean(
+          !requiresSub || (subscription.effective_active && planAllowed && Boolean(subPerms[sec]))
+        );
+      });
+
+      const lockedSections = (Object.keys(unlockedSections) as Array<keyof typeof unlockedSections>).filter(
+        (k) => !unlockedSections[k]
+      );
+      const hasAccess = Boolean(
+        accessRule === 'free_public' ||
+          (subscription.effective_active &&
+            planAllowed &&
+            Object.values(unlockedSections).some(Boolean))
+      );
+
+      const access = {
+        hasAccess,
+        viewerState: subscription.effective_active ? ('subscribed' as const) : ('free' as const),
+        cafeRule: accessRule,
+        allowedPlanIds: allowedPlans,
+        unlockedSections,
+        lockedSections,
+        lockReason:
+          lockedSections.length === 0
+            ? ('none' as const)
+            : subscription.effective_active
+            ? ('plan_restricted' as const)
+            : ('no_subscription' as const),
+      };
+
+      const sanitized: LocationItem = { ...cafe, access };
+      delete sanitized.access_rule;
+      delete sanitized.allowed_plan_ids;
+      delete sanitized.locked_sections_override;
+
+      if (!unlockedSections.wifi_details) {
+        sanitized.wifi_mbps = null;
+        sanitized.wifi_password = '';
+      }
+      if (!unlockedSections.power_sockets) {
+        sanitized.sockets_count = null;
+      }
+      if (!unlockedSections.workspace_details) {
+        sanitized.seating_info = '';
+        sanitized.ambience = '';
+        sanitized.min_spend = null;
+        sanitized.time_limit = null;
+        sanitized.avoid_if = null;
+        sanitized.claims = [];
+      }
+      if (!unlockedSections.food_menu) {
+        sanitized.popular_items = [];
+        sanitized.menu_services = [];
+        sanitized.menu_items = [];
+        sanitized.menu_url = '';
+      }
+      if (!unlockedSections.menu_pricing) {
+        sanitized.avg_cost_per_person = null;
+        sanitized.price_range = '';
+        sanitized.coffee_price = null;
+        sanitized.tea_price = null;
+        sanitized.snacks_price = null;
+        sanitized.meals_price = null;
+      }
+      if (!unlockedSections.amenities) {
+        sanitized.facilities = [];
+        sanitized.website_url = '';
+        sanitized.instagram_url = '';
+        sanitized.other_social_links = '';
+        sanitized.phone = '';
+      }
+      if (!unlockedSections.subscriber_benefits) {
+        sanitized.offers = [];
+        sanitized.student_discount = null;
+        sanitized.subscriber_benefits = [];
+      }
+
+      return jsonResponse(request, env, { cafe: sanitized, access });
     }
 
     const adminOrBootstrapResponse = await handleWorkerAdminAndBootstrapRoutes(request, env, {

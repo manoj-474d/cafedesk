@@ -9,7 +9,7 @@ import {
 } from '../config/constants';
 import type { BengaluruRegionName, LocalityRecord, LocationItem } from '../types/cms';
 import { buildGoogleMapsDirectionsUrl, buildGoogleMapsViewUrl, computeDistanceKm } from '../utils/cafeHelpers';
-import { resolveApiUrl } from './AuthContext';
+import { getUserAuthHeaders, resolveApiUrl } from './AuthContext';
 
 export interface LatLngPoint {
   lat: number;
@@ -1010,8 +1010,15 @@ export function DiscoveryProvider({ children }: { children: React.ReactNode }) {
 
       try {
         const res = await fetch(
-          resolveApiUrl(`/api/places/details?placeId=${encodeURIComponent(cleanId)}`)
+          resolveApiUrl(`/api/places/details?placeId=${encodeURIComponent(cleanId)}`),
+          {
+            credentials: 'include',
+            headers: await getUserAuthHeaders(),
+          }
         );
+        if (res.status === 401) {
+          return null;
+        }
         if (res.ok) {
           const data = (await res.json()) as { place?: GoogleDiscoveryCafe };
           if (data.place) {

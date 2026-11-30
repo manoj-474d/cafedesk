@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, ChevronDown, Instagram, MessageCircle } from 'lucide-react';
 import { useCms } from '../context/CmsContext';
-import { buildWhatsAppUrl, useDocumentMeta } from '../utils/cafeHelpers';
+import { buildWhatsAppUrl, safeExternalHttpUrl, useDocumentMeta } from '../utils/cafeHelpers';
 import { ResilientPhoto } from '../components/ResilientPhoto';
 
 export function AboutPage() {
@@ -50,9 +50,9 @@ export function AboutPage() {
                 <MessageCircle className="w-4 h-4" aria-hidden="true" />
                 <span>Message on WhatsApp</span>
               </a>
-              {settings.instagram_url && (
+              {safeExternalHttpUrl(settings.instagram_url) && (
                 <a
-                  href={settings.instagram_url}
+                  href={safeExternalHttpUrl(settings.instagram_url)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-lg bg-white border border-[#d6cbba] hover:border-[#b45309] text-[#1c1613] text-sm font-semibold transition-colors"

@@ -1767,8 +1767,9 @@ export function getDb(): DatabaseSync {
     insNav.run('footer', 'About & FAQs', '/about', 5);
     insNav.run('footer', 'Submit / Update Cafe', '/submit', 6);
     insNav.run('footer', 'For Cafe Owners', '/owners', 7);
-    insNav.run('footer', 'Admin Login', '/admin/login', 8);
   } else {
+    // Ensure hidden admin portal routes are never advertised in public footer links
+    db.exec("DELETE FROM navigation_items WHERE location = 'footer' AND url = '/admin/login'");
     // Normalize legacy /locations default navigation URLs to canonical /discover
     db.exec("UPDATE navigation_items SET label = 'Explore Cafes', url = '/discover' WHERE url = '/locations'");
     db.exec("UPDATE navigation_items SET url = '/discover?view=map' WHERE url = '/locations?view=map'");

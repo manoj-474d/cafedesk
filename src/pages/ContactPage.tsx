@@ -11,7 +11,7 @@ import {
   PlusCircle,
 } from 'lucide-react';
 import { useCms } from '../context/CmsContext';
-import { buildWhatsAppUrl, useDocumentMeta } from '../utils/cafeHelpers';
+import { buildWhatsAppUrl, safeExternalHttpUrl, useDocumentMeta } from '../utils/cafeHelpers';
 
 export function ContactPage() {
   const { settings } = useCms();
@@ -130,9 +130,9 @@ export function ContactPage() {
                 <div>
                   <p className="text-xs font-semibold text-[#1c1613]">Bengaluru Base</p>
                   <p>{settings.business_address}</p>
-                  {settings.contact_map_url && (
+                  {safeExternalHttpUrl(settings.contact_map_url) && (
                     <a
-                      href={settings.contact_map_url}
+                      href={safeExternalHttpUrl(settings.contact_map_url)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 min-h-[40px] text-xs font-semibold text-[#b45309] hover:underline"

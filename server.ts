@@ -26,11 +26,14 @@ import {
   generateTotpSecret,
   getClientIp,
   hashPassword,
+  isHttpsRequest,
+  isTrustedMutationOrigin,
   parseCookies,
   recordRateAttempt,
   requireAdminAuth,
   requireFullAdmin,
   resolveUserFromRequest,
+  resolveUserOrSupabaseFromRequest,
   SESSION_COOKIE_NAME,
   setSessionCookie,
   sha256,
@@ -191,17 +194,111 @@ function csvEscape(val: unknown): string {
 
 async function startServer() {
   const app = express();
+  app.disable('x-powered-by');
   app.set('trust proxy', 1);
 
-  // Global security headers (compatible with AI Studio preview iframe)
+  const cspDirectives = [
+    "default-src 'self'",
+    "base-uri 'self'",
+    "object-src 'none'",
+    "form-action 'self' https://checkout.razorpay.com",
+    "script-src 'self' 'unsafe-inline' https://accounts.google.com https://maps.googleapis.com https://checkout.razorpay.com",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com data:",
+    "img-src 'self' data: blob: https:",
+    "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://maps.googleapis.com https://places.googleapis.com https://oauth2.googleapis.com https://api.razorpay.com https://lumberjack.razorpay.com",
+    "frame-src 'self' https://accounts.google.com https://api.razorpay.com https://checkout.razorpay.com",
+  ].join('; ');
+
+  // Global security headers (compatible with AI Studio preview iframe & OAuth/payment popups)
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self), payment=(self)');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    res.setHeader('Content-Security-Policy', cspDirectives);
     res.setHeader('X-XSS-Protection', '0');
     if (IS_PROD && (req.secure || req.headers['x-forwarded-proto'] === 'https')) {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     }
+    const p = req.path || '/';
+    if (p.startsWith('/api/')) {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+      res.setHeader('Cache-Control', 'no-store');
+    } else if (
+      p === '/admin' ||
+      p.startsWith('/admin/') ||
+      p === '/owner' ||
+      p.startsWith('/owner/') ||
+      p === '/partner-portal' ||
+      p.startsWith('/partner-portal/')
+    ) {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+      res.setHeader('Cache-Control', 'no-store');
+    }
+    next();
+  });
+
+  // Block direct HTTP access to internal config, database, backend source, and dotfiles
+  app.use((req, res, next) => {
+    const p = (req.path || '/').toLowerCase();
+    const isSensitiveFile =
+      p.startsWith('/.env') ||
+      p.startsWith('/.git') ||
+      p.startsWith('/server/') ||
+      p.startsWith('/data/') ||
+      p.startsWith('/supabase/') ||
+      p === '/server.ts' ||
+      p === '/worker.ts' ||
+      p === '/package.json' ||
+      p === '/package-lock.json' ||
+      p === '/bun.lock' ||
+      p === '/tsconfig.json' ||
+      p === '/wrangler.jsonc' ||
+      p === '/metadata.json' ||
+      /\.(?:db|db-wal|db-shm|sqlite|sqlite3|sql|bak)$/i.test(p);
+
+    if (isSensitiveFile) {
+      res.status(404).type('text/plain').send('Not found');
+      return;
+    }
+    next();
+  });
+
+  // Strict CORS + baseline API rate limiting on /api/*
+  app.use('/api', (req, res, next) => {
+    const origin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+    if (origin) {
+      if (!isTrustedMutationOrigin(req)) {
+        res.status(403).json({ error: 'Origin not allowed.' });
+        return;
+      }
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader(
+        'Access-Control-Allow-Headers',
+        'Content-Type, Authorization, X-CafeDesk-Session, X-CSRF-Token'
+      );
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    }
+
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+
+    if (req.path !== '/admin/users/stream') {
+      const ip = getClientIp(req);
+      const rl = checkRateLimit(`api-global:${ip}`, 240, 60 * 1000);
+      if (!rl.allowed) {
+        res.setHeader('Retry-After', String(rl.retryAfterSec));
+        res.status(429).json({ error: 'Too many requests. Please slow down and retry shortly.' });
+        return;
+      }
+      recordRateAttempt(`api-global:${ip}`, 60 * 1000);
+    }
+
     next();
   });
 
@@ -250,9 +347,9 @@ async function startServer() {
     return Boolean(row && row.expires_at >= Date.now());
   }
 
-  function getViewerContextForRequest(req: Request, res?: Response) {
+  async function getViewerContextForRequest(req: Request, res?: Response) {
     const isAdmin = hasValidAdminSession(req);
-    const user = isAdmin ? null : resolveUserFromRequest(req, res);
+    const user = isAdmin ? null : await resolveUserOrSupabaseFromRequest(req, res);
     return {
       isAdmin,
       user,
@@ -260,7 +357,7 @@ async function startServer() {
     };
   }
 
-  app.get('/api/public/bootstrap', (req, res) => {
+  app.get('/api/public/bootstrap', async (req, res) => {
     const rawLocations = [...listLocationsFromDb(false)].sort((a, b) => {
       const priceA =
         a.avg_cost_per_person !== null && a.avg_cost_per_person > 0
@@ -274,7 +371,7 @@ async function startServer() {
       return (b.rating ?? 0) - (a.rating ?? 0);
     });
     const settings = getSiteSettingsFromDb();
-    const { viewer } = getViewerContextForRequest(req, res);
+    const { viewer } = await getViewerContextForRequest(req, res);
     const locations = rawLocations.map((loc) => sanitizeCafeForAccess(loc, viewer, settings));
     const navigation = listNavigationFromDb(false);
     const testimonials = listTestimonialsFromDb(false);
@@ -325,14 +422,22 @@ async function startServer() {
     });
   });
 
-  app.get('/api/cafes/:slug', (req, res) => {
+  app.get('/api/cafes/:slug', async (req, res) => {
     const lookup = cleanStr(req.params.slug, 120);
     if (!lookup) {
       res.status(400).json({ error: 'Cafe identifier is required.' });
       return;
     }
 
-    const { isAdmin, viewer } = getViewerContextForRequest(req, res);
+    const { isAdmin, user, viewer } = await getViewerContextForRequest(req, res);
+    if (!isAdmin && !user) {
+      res.status(401).json({
+        error: 'Login to Explore More! Please sign in to view full cafe details.',
+        authRequired: true,
+      });
+      return;
+    }
+
     const all = listLocationsFromDb(true);
     let cafe = all.find((loc) => loc.slug === lookup || loc.id === lookup);
     if (cafe?.merged_into_id) {
@@ -359,9 +464,11 @@ async function startServer() {
         : crypto.randomBytes(12).toString('hex');
 
     if (!existingVid) {
+      const secureCookie = isHttpsRequest(req);
       res.cookie('cafedesk_vid', vid, {
         httpOnly: true,
-        sameSite: 'lax',
+        secure: secureCookie,
+        sameSite: secureCookie ? 'none' : 'lax',
         maxAge: 1000 * 60 * 60 * 24 * 365,
         path: '/',
       });
@@ -477,7 +584,7 @@ async function startServer() {
   });
 
   // Public Workspace / Seat Booking Creation
-  app.post('/api/bookings', (req, res) => {
+  app.post('/api/bookings', async (req, res) => {
     const ip = getClientIp(req);
     const rl = checkRateLimit(`booking:${ip}`, 12, 15 * 60 * 1000);
     if (!rl.allowed) {
@@ -494,7 +601,7 @@ async function startServer() {
     }
 
     const db = getDb();
-    const { isAdmin, user: resolvedUser, viewer } = getViewerContextForRequest(req, res);
+    const { isAdmin, user: resolvedUser, viewer } = await getViewerContextForRequest(req, res);
 
     const cafeId = cleanStr(req.body?.cafe_id, 100);
     const cafeRow = cafeId
@@ -694,6 +801,17 @@ async function startServer() {
   });
 
   app.post('/api/admin/setup', (req, res) => {
+    const ip = getClientIp(req);
+    const setupCheck = checkRateLimit(`admin-setup:${ip}`, 5, 15 * 60 * 1000);
+    if (!setupCheck.allowed) {
+      res.setHeader('Retry-After', String(setupCheck.retryAfterSec));
+      res.status(429).json({
+        error: `Too many setup attempts. Try again in ${setupCheck.retryAfterSec} seconds.`,
+      });
+      return;
+    }
+    recordRateAttempt(`admin-setup:${ip}`, 15 * 60 * 1000);
+
     const db = getDb();
     const countRow = db.prepare('SELECT COUNT(*) as cnt FROM admins').get() as { cnt: number };
     if (countRow.cnt > 0) {
@@ -1400,7 +1518,7 @@ async function startServer() {
   });
 
   // ---- Activity & Audit Logs ----
-  app.get('/api/admin/audit-logs', requireAdminAuth, (req, res) => {
+  app.get('/api/admin/audit-logs', requireAdminAuth, requireFullAdmin, (req, res) => {
     const db = getDb();
     const q = cleanStr(req.query.q, 100).toLowerCase();
     const actor = cleanStr(req.query.actor, 80);
@@ -2555,7 +2673,7 @@ async function startServer() {
     res.json({ settings: getSiteSettingsFromDb() });
   });
 
-  app.put('/api/admin/settings', requireAdminAuth, (req, res) => {
+  app.put('/api/admin/settings', requireAdminAuth, requireFullAdmin, (req, res) => {
     const current = getSiteSettingsFromDb();
     const b = (req.body ?? {}) as Partial<SiteSettings>;
 
@@ -3592,6 +3710,13 @@ async function startServer() {
       res.status(seo.status).setHeader('Content-Type', 'text/html; charset=utf-8').send(finalHtml);
     });
   }
+
+  // Safe global error handler (never expose raw stack traces or internal DB details)
+  app.use((err: unknown, _req: Request, res: Response, _next: express.NextFunction) => {
+    console.error('Unhandled request error:', err);
+    if (res.headersSent) return;
+    res.status(500).json({ error: 'Internal server error.' });
+  });
 
   const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`CafeDesk server running on http://0.0.0.0:${PORT}`);

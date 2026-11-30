@@ -263,10 +263,11 @@ export function sanitizeCafeForAccess(
     return { ...cafe, access };
   }
 
+  const isGuest = viewer.viewerState === 'guest';
   const u = access.unlockedSections;
   const out: LocationItem = {
     ...cafe,
-    // Keep public preview details intact: id, slug, name, category, city, area, address, map_link, lat, lng, timings, description, photos (cover), verdict, rating, rating_count, modes, verified, featured
+    // Keep public preview details intact: id, slug, name, category, city, area, address, map_link, lat, lng, timings, description, photos (cover), verdict, rating, rating_count, modes, verified, featured, basic wifi_available & charging_sockets
     access,
   };
 
@@ -275,47 +276,53 @@ export function sanitizeCafeForAccess(
   delete out.allowed_plan_ids;
   delete out.locked_sections_override;
 
-  if (!u.wifi_details) {
-    out.wifi_available = 'unknown';
+  if (isGuest || !u.wifi_details) {
     out.wifi_mbps = null;
     out.wifi_password = '';
   }
 
-  if (!u.power_sockets) {
-    out.charging_sockets = 'unknown';
+  if (isGuest || !u.power_sockets) {
     out.sockets_count = null;
-    out.sockets_claimed = false;
   }
 
-  if (!u.workspace_details) {
-    out.comfortable_seating = 'unknown';
+  if (isGuest || !u.workspace_details) {
     out.seating_info = '';
     out.ambience = '';
-    out.outdoor_seating = 'unknown';
-    out.suitable_for_studying = 'unknown';
-    out.suitable_for_working = 'unknown';
-    out.noise_level = null;
     out.min_spend = null;
-    out.laptop_friendly = false;
     out.time_limit = null;
     out.avoid_if = null;
-    out.best_for = [];
     out.claims = [];
+    if (!isGuest) {
+      out.comfortable_seating = 'unknown';
+      out.outdoor_seating = 'unknown';
+      out.suitable_for_studying = 'unknown';
+      out.suitable_for_working = 'unknown';
+      out.noise_level = null;
+      out.laptop_friendly = false;
+      out.best_for = [];
+    }
   }
 
-  if (!u.food_menu) {
+  const stripItemPrice = (text: string): string =>
+    String(text || '')
+      .replace(/\s*\([^)]*(?:₹|Rs\.?)[^)]*\)/gi, '')
+      .replace(/\s*(?:from|under|at|approx\.?)?\s*₹\s*\d+(?:\s*[–-]\s*₹?\s*\d+)?/gi, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+
+  if (isGuest) {
+    // Public guest bootstrap keeps price-stripped popular item names for search discovery,
+    // while keeping full menus, menu URLs, and all pricing hidden until login.
+    out.popular_items = (out.popular_items || []).map(stripItemPrice).filter(Boolean);
+    out.menu_services = [];
+    out.menu_items = [];
+    out.menu_url = '';
+  } else if (!u.food_menu) {
     out.popular_items = [];
     out.menu_services = [];
     out.menu_items = [];
     out.menu_url = '';
   } else if (!u.menu_pricing) {
-    const stripItemPrice = (text: string): string =>
-      String(text || '')
-        .replace(/\s*\([^)]*(?:₹|Rs\.?)[^)]*\)/gi, '')
-        .replace(/\s*(?:from|under|at|approx\.?)?\s*₹\s*\d+(?:\s*[–-]\s*₹?\s*\d+)?/gi, '')
-        .replace(/\s{2,}/g, ' ')
-        .trim();
-
     out.popular_items = (out.popular_items || []).map(stripItemPrice).filter(Boolean);
     out.menu_services = (out.menu_services || []).map((m) => ({
       ...m,
@@ -330,7 +337,7 @@ export function sanitizeCafeForAccess(
     }));
   }
 
-  if (!u.menu_pricing) {
+  if (isGuest || !u.menu_pricing) {
     out.avg_cost_per_person = null;
     out.price_range = '';
     out.coffee_price = null;
@@ -339,7 +346,7 @@ export function sanitizeCafeForAccess(
     out.meals_price = null;
   }
 
-  if (!u.amenities) {
+  if (isGuest || !u.amenities) {
     out.facilities = [];
     out.website_url = '';
     out.instagram_url = '';
@@ -347,7 +354,7 @@ export function sanitizeCafeForAccess(
     out.phone = '';
   }
 
-  if (!u.subscriber_benefits) {
+  if (isGuest || !u.subscriber_benefits) {
     out.offers = [];
     out.student_discount = null;
     out.subscriber_benefits = [];

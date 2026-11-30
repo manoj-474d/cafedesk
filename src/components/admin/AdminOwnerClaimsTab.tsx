@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Bell, Building2, Check, FileEdit, ShieldCheck, X } from 'lucide-react';
 import { resolveApiUrl } from '../../context/AuthContext';
+import { safeExternalHttpUrl } from '../../utils/cafeHelpers';
 
 export interface AdminClaimQueueItem {
   id: number;
@@ -274,20 +275,21 @@ export function AdminOwnerClaimsTab({
                     Requested by <strong>{reqItem.owner_user_name || reqItem.owner_user_email}</strong>{' '}
                     · {reqItem.summary}
                   </p>
-                  {typeof reqItem.payload?.photoUrl === 'string' && reqItem.payload.photoUrl && (
-                    <a
-                      href={reqItem.payload.photoUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-block w-32 h-24 rounded-xl overflow-hidden border border-[#e2e8f0]"
-                    >
-                      <img
-                        src={reqItem.payload.photoUrl}
-                        alt={`Owner upload for ${reqItem.cafe_name}`}
-                        className="w-full h-full object-cover"
-                      />
-                    </a>
-                  )}
+                  {typeof reqItem.payload?.photoUrl === 'string' &&
+                    safeExternalHttpUrl(reqItem.payload.photoUrl) && (
+                      <a
+                        href={safeExternalHttpUrl(reqItem.payload.photoUrl)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-block w-32 h-24 rounded-xl overflow-hidden border border-[#e2e8f0]"
+                      >
+                        <img
+                          src={safeExternalHttpUrl(reqItem.payload.photoUrl)}
+                          alt={`Owner upload for ${reqItem.cafe_name}`}
+                          className="w-full h-full object-cover"
+                        />
+                      </a>
+                    )}
                   <pre className="text-[11px] font-mono-data bg-[#f8fafc] border border-[#e2e8f0] rounded-lg p-3 overflow-x-auto text-[#0f172a]">
                     {JSON.stringify(reqItem.payload, null, 2)}
                   </pre>

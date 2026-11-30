@@ -55,8 +55,10 @@ import type {
   UserProfile,
 } from '../src/types/subscription.ts';
 
+const IS_PROD = process.env.NODE_ENV === 'production';
+const ALLOW_TEST_BILLING = process.env.ALLOW_TEST_BILLING === 'true';
 const TEST_SIGNING_SECRET =
-  process.env.SESSION_SECRET || 'cafedesk-local-razorpay-test-signing-key-2026';
+  (process.env.SESSION_SECRET || '').trim() || crypto.randomBytes(32).toString('hex');
 
 function getRazorpayConfig() {
   const keyId = (process.env.RAZORPAY_KEY_ID || process.env.VITE_RAZORPAY_KEY_ID || '').trim();
@@ -314,6 +316,17 @@ export function registerSubscriptionRoutes(app: Express): void {
 
   // Exchange a verified Supabase Auth JWT for a linked Cafe Desk session cookie + Free plan
   app.post('/api/auth/supabase-exchange', async (req: Request, res: Response) => {
+    const ip = getClientIp(req);
+    const limit = checkRateLimit(`sb-exchange:${ip}`, 20, 15 * 60 * 1000);
+    if (!limit.allowed) {
+      res.setHeader('Retry-After', String(limit.retryAfterSec));
+      res.status(429).json({
+        error: `Too many authentication attempts. Please retry in ${limit.retryAfterSec} seconds.`,
+      });
+      return;
+    }
+    recordRateAttempt(`sb-exchange:${ip}`, 15 * 60 * 1000);
+
     if (!isSupabaseAuthVerifyConfigured()) {
       res.status(503).json({
         error: 'Supabase authentication is not configured on this environment.',
@@ -566,13 +579,28 @@ export function registerSubscriptionRoutes(app: Express): void {
       email,
     });
 
+    if (process.env.RESEND_API_KEY && process.env.NODE_ENV !== 'test') {
+      void fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: 'Cafe Desk <no-reply@cafedesk.space>',
+          to: [email],
+          subject: 'Verify your Cafe Desk email address',
+          text: `Your Cafe Desk email verification code is: ${verifyCode} (valid for 30 minutes).`,
+        }),
+      }).catch(() => {});
+    } else if (!IS_PROD && process.env.DEBUG === 'true') {
+      console.info(`[CafeDesk Dev] Verification code prepared for user #${userId}`);
+    }
+
     const { rawToken, csrfToken } = createUserSession(userId, req);
     setUserSessionCookie(req, res, rawToken);
 
-    res.status(201).json({
-      ...buildAuthPayload(userId, csrfToken, rawToken),
-      devVerificationCode: verifyCode,
-    });
+    res.status(201).json(buildAuthPayload(userId, csrfToken, rawToken));
   });
 
   app.post('/api/auth/login', (req: Request, res: Response) => {
@@ -640,6 +668,17 @@ export function registerSubscriptionRoutes(app: Express): void {
   });
 
   app.post('/api/auth/google', async (req: Request, res: Response) => {
+    const ip = getClientIp(req);
+    const limit = checkRateLimit(`google-auth:${ip}`, 15, 15 * 60 * 1000);
+    if (!limit.allowed) {
+      res.setHeader('Retry-After', String(limit.retryAfterSec));
+      res.status(429).json({
+        error: `Too many sign-in attempts. Please retry in ${limit.retryAfterSec} seconds.`,
+      });
+      return;
+    }
+    recordRateAttempt(`google-auth:${ip}`, 15 * 60 * 1000);
+
     const idToken = cleanStr(req.body?.idToken, 4096);
     const expectedClientId = (process.env.VITE_GOOGLE_CLIENT_ID || '').trim();
     if (!expectedClientId) {
@@ -739,6 +778,17 @@ export function registerSubscriptionRoutes(app: Express): void {
   });
 
   app.post('/api/auth/verify-email/request', requireUserAuth, (req: Request, res: Response) => {
+    const ip = getClientIp(req);
+    const limit = checkRateLimit(`verify-req:${req.user!.id}:${ip}`, 4, 15 * 60 * 1000);
+    if (!limit.allowed) {
+      res.setHeader('Retry-After', String(limit.retryAfterSec));
+      res.status(429).json({
+        error: `Too many verification code requests. Please retry in ${limit.retryAfterSec} seconds.`,
+      });
+      return;
+    }
+    recordRateAttempt(`verify-req:${req.user!.id}:${ip}`, 15 * 60 * 1000);
+
     const now = Date.now();
     const code = String(crypto.randomInt(100000, 999999));
     getDb()
@@ -747,14 +797,40 @@ export function registerSubscriptionRoutes(app: Express): void {
       )
       .run(sha256(code), now + 30 * 60 * 1000, now, req.user!.id);
 
+    if (process.env.RESEND_API_KEY && req.user!.email) {
+      void fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: 'Cafe Desk <no-reply@cafedesk.space>',
+          to: [req.user!.email],
+          subject: 'Verify your Cafe Desk email address',
+          text: `Your Cafe Desk email verification code is: ${code} (valid for 30 minutes).`,
+        }),
+      }).catch(() => {});
+    }
+
     res.json({
       ok: true,
-      message: 'Verification code generated. Enter the 6-digit code to verify your email.',
-      devVerificationCode: code,
+      message: 'Verification code prepared. Check your email for the 6-digit verification code.',
     });
   });
 
   app.post('/api/auth/verify-email/confirm', requireUserAuth, (req: Request, res: Response) => {
+    const ip = getClientIp(req);
+    const limitKey = `verify-confirm:${req.user!.id}:${ip}`;
+    const limit = checkRateLimit(limitKey, 6, 15 * 60 * 1000);
+    if (!limit.allowed) {
+      res.setHeader('Retry-After', String(limit.retryAfterSec));
+      res.status(429).json({
+        error: `Too many verification attempts. Please retry in ${limit.retryAfterSec} seconds.`,
+      });
+      return;
+    }
+
     const code = cleanStr(req.body?.code, 20);
     if (!code) {
       res.status(400).json({ error: 'Verification code is required.' });
@@ -775,10 +851,12 @@ export function registerSubscriptionRoutes(app: Express): void {
       row.verify_token_expires_at < Date.now() ||
       row.verify_token_hash !== sha256(code)
     ) {
+      recordRateAttempt(limitKey, 15 * 60 * 1000);
       res.status(400).json({ error: 'Invalid or expired verification code.' });
       return;
     }
 
+    clearRateLimit(limitKey);
     const now = Date.now();
     db.prepare(
       'UPDATE users SET email_verified = 1, verify_token_hash = NULL, verify_token_expires_at = NULL, updated_at = ? WHERE id = ?'
@@ -806,6 +884,7 @@ export function registerSubscriptionRoutes(app: Express): void {
     const ip = getClientIp(req);
     const limit = checkRateLimit(`user-forgot:${ip}`, 8, 15 * 60 * 1000);
     if (!limit.allowed) {
+      res.setHeader('Retry-After', String(limit.retryAfterSec));
       res.status(429).json({
         error: `Too many reset requests. Please try again in ${limit.retryAfterSec} seconds.`,
       });
@@ -824,29 +903,59 @@ export function registerSubscriptionRoutes(app: Express): void {
       | { id: number }
       | undefined;
 
-    if (!user) {
-      res.json({
-        ok: true,
-        message: 'If an account matches that email, a password reset code has been prepared.',
-      });
-      return;
-    }
+    if (user) {
+      const resetCode = String(crypto.randomInt(100000, 999999));
+      const now = Date.now();
+      db.prepare(
+        'UPDATE users SET reset_token_hash = ?, reset_token_expires_at = ?, updated_at = ? WHERE id = ?'
+      ).run(sha256(resetCode), now + 30 * 60 * 1000, now, user.id);
 
-    const resetCode = String(crypto.randomInt(100000, 999999));
-    const now = Date.now();
-    db.prepare(
-      'UPDATE users SET reset_token_hash = ?, reset_token_expires_at = ?, updated_at = ? WHERE id = ?'
-    ).run(sha256(resetCode), now + 30 * 60 * 1000, now, user.id);
+      if (process.env.RESEND_API_KEY) {
+        void fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            from: 'Cafe Desk <no-reply@cafedesk.space>',
+            to: [email],
+            subject: 'Your Cafe Desk password reset code',
+            text: `Your Cafe Desk password reset code is: ${resetCode} (valid for 30 minutes).`,
+          }),
+        }).catch(() => {});
+      }
+    }
 
     res.json({
       ok: true,
-      message: 'Password reset code prepared. Enter the code below along with your new password.',
-      devResetCode: resetCode,
+      message: 'If an account matches that email, a 6-digit password reset code has been sent.',
     });
   });
 
   app.post('/api/auth/reset-password', (req: Request, res: Response) => {
+    const ip = getClientIp(req);
     const email = cleanStr(req.body?.email, 160).toLowerCase();
+    const ipLimitKey = `user-reset-ip:${ip}`;
+    const emailLimitKey = `user-reset-email:${email}`;
+
+    const ipLimit = checkRateLimit(ipLimitKey, 10, 15 * 60 * 1000);
+    if (!ipLimit.allowed) {
+      res.setHeader('Retry-After', String(ipLimit.retryAfterSec));
+      res.status(429).json({
+        error: `Too many password reset attempts. Try again in ${ipLimit.retryAfterSec} seconds.`,
+      });
+      return;
+    }
+    const emailLimit = checkRateLimit(emailLimitKey, 5, 15 * 60 * 1000);
+    if (email && !emailLimit.allowed) {
+      res.setHeader('Retry-After', String(emailLimit.retryAfterSec));
+      res.status(429).json({
+        error: `Too many password reset attempts for this account. Try again in ${emailLimit.retryAfterSec} seconds.`,
+      });
+      return;
+    }
+
     const code = cleanStr(req.body?.code, 20);
     const newPassword = String(req.body?.newPassword ?? '');
 
@@ -874,10 +983,14 @@ export function registerSubscriptionRoutes(app: Express): void {
       user.reset_token_expires_at < Date.now() ||
       user.reset_token_hash !== sha256(code)
     ) {
+      recordRateAttempt(ipLimitKey, 15 * 60 * 1000);
+      recordRateAttempt(emailLimitKey, 15 * 60 * 1000);
       res.status(400).json({ error: 'Invalid or expired password reset code.' });
       return;
     }
 
+    clearRateLimit(ipLimitKey);
+    clearRateLimit(emailLimitKey);
     const now = Date.now();
     db.prepare(
       'UPDATE users SET password_hash = ?, reset_token_hash = NULL, reset_token_expires_at = NULL, updated_at = ? WHERE id = ?'
@@ -1101,7 +1214,7 @@ export function registerSubscriptionRoutes(app: Express): void {
         return;
       } catch (err) {
         const mapped = extractRazorpayApiError(err);
-        if (mapped.status === 401 && keyId.startsWith('rzp_test_')) {
+        if ((!IS_PROD || ALLOW_TEST_BILLING) && mapped.status === 401 && keyId.startsWith('rzp_test_')) {
           console.warn(
             'Razorpay test key authentication failed (401); using server-signed sandbox checkout fallback.'
           );
@@ -1113,7 +1226,14 @@ export function registerSubscriptionRoutes(app: Express): void {
       }
     }
 
-    // Razorpay-compatible server-signed checkout order (test mode)
+    if (IS_PROD && !ALLOW_TEST_BILLING) {
+      res.status(503).json({
+        error: 'Payment gateway is not configured on this server yet.',
+      });
+      return;
+    }
+
+    // Razorpay-compatible server-signed checkout order (non-production sandbox only)
     const testOrderId = `order_cd_${crypto.randomBytes(6).toString('hex')}`;
     const testToken = signTestOrderToken(testOrderId, req.user!.id, planId);
     const insertPayment = db
@@ -1202,6 +1322,10 @@ export function registerSubscriptionRoutes(app: Express): void {
         return;
       }
     } else {
+      if (IS_PROD && !ALLOW_TEST_BILLING) {
+        res.status(403).json({ error: 'Sandbox payment verification is disabled in production.' });
+        return;
+      }
       providerPaymentId = explicitRazorpayPaymentId || `pay_${crypto.randomBytes(6).toString('hex')}`;
       const expectedTestToken = signTestOrderToken(orderId, req.user!.id, planId);
       if (!testToken || testToken !== expectedTestToken) {

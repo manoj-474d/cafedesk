@@ -11,6 +11,7 @@ import {
   recordRateAttempt,
   requireUserAuth,
   resolveUserFromRequest,
+  resolveUserOrSupabaseFromRequest,
   sha256,
 } from './auth.ts';
 import {
@@ -221,13 +222,21 @@ function listUserCollections(userId: number): UserCollection[] {
 
 export function registerCommunityRoutes(app: Express): void {
   // 1. Cafe Community Feed (approved reviews + approved contributions + caller's own pending submissions)
-  app.get('/api/cafes/:slug/community', (req: Request, res: Response) => {
+  app.get('/api/cafes/:slug/community', async (req: Request, res: Response) => {
+    const isAdmin = hasValidAdminSession(req);
+    const caller = isAdmin ? null : await resolveUserOrSupabaseFromRequest(req, res);
+    if (!isAdmin && !caller) {
+      res.status(401).json({
+        error: 'Login to Explore More! Sign in to read community reviews and cafe updates.',
+        authRequired: true,
+      });
+      return;
+    }
+
     const settings = getSiteSettingsFromDb();
     const reviewsEnabled = settings.feature_flags?.community_reviews !== false;
     const photosEnabled = settings.feature_flags?.community_photos !== false;
 
-    const isAdmin = hasValidAdminSession(req);
-    const caller = isAdmin ? null : resolveUserFromRequest(req, res);
     const viewer = resolveViewerAccessContext({ userId: caller?.id ?? null, isAdmin });
     const pricingUnlocked = Boolean(
       viewer.permissions.menu_pricing ||

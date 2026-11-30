@@ -27,10 +27,14 @@ import {
   recordExplorerEventInDb,
 } from './db.ts';
 import {
+  SESSION_COOKIE_NAME,
   checkRateLimit,
   getClientIp,
+  parseCookies,
   recordRateAttempt,
   resolveUserFromRequest,
+  resolveUserOrSupabaseFromRequest,
+  sha256,
 } from './auth.ts';
 import { resolveViewerAccessContext, sanitizeCafeForAccess } from './accessControl.ts';
 
@@ -509,7 +513,9 @@ export function registerPlacesDiscoveryRoutes(
         });
         res.status(isQuota ? 429 : 502).json({
           code: isQuota ? 'RESOURCE_EXHAUSTED' : 'PLACES_API_ERROR',
-          error: apiRes.errorText,
+          error: isQuota
+            ? 'Live place search quota temporarily reached. Please try again shortly.'
+            : 'Unable to fetch places right now. Please try again.',
         });
         return;
       }
@@ -544,7 +550,7 @@ export function registerPlacesDiscoveryRoutes(
         statusCode: 500,
         errorMessage: msg,
       });
-      res.status(500).json({ code: 'PLACES_FETCH_FAILED', error: msg });
+      res.status(500).json({ code: 'PLACES_FETCH_FAILED', error: 'Failed to query Google Places.' });
     }
   });
 
@@ -634,7 +640,9 @@ export function registerPlacesDiscoveryRoutes(
         });
         res.status(isQuota ? 429 : 502).json({
           code: isQuota ? 'RESOURCE_EXHAUSTED' : 'PLACES_API_ERROR',
-          error: apiRes.errorText,
+          error: isQuota
+            ? 'Nearby search quota temporarily reached. Please try again shortly.'
+            : 'Unable to fetch nearby places right now.',
         });
         return;
       }
@@ -667,12 +675,30 @@ export function registerPlacesDiscoveryRoutes(
         statusCode: 500,
         errorMessage: msg,
       });
-      res.status(500).json({ code: 'PLACES_FETCH_FAILED', error: msg });
+      res.status(500).json({ code: 'PLACES_FETCH_FAILED', error: 'Failed to load nearby places.' });
     }
   });
 
-  // 3. Places API (New): Place Details Proxy
+  // 3. Places API (New): Place Details Proxy (requires login)
   app.get('/api/places/details', async (req: Request, res: Response) => {
+    const cookies = parseCookies(req.headers.cookie);
+    const rawAdminToken = cookies[SESSION_COOKIE_NAME];
+    let isAdmin = false;
+    if (rawAdminToken) {
+      const adminRow = getDb()
+        .prepare('SELECT id, expires_at FROM sessions WHERE token_hash = ?')
+        .get(sha256(rawAdminToken)) as { id: number; expires_at: number } | undefined;
+      isAdmin = Boolean(adminRow && adminRow.expires_at >= Date.now());
+    }
+    const caller = isAdmin ? null : await resolveUserOrSupabaseFromRequest(req, res);
+    if (!isAdmin && !caller) {
+      res.status(401).json({
+        error: 'Login to Explore More! Sign in to view live place details.',
+        authRequired: true,
+      });
+      return;
+    }
+
     const placeId = cleanStr(req.query.placeId, 160).replace(/^google:/, '');
     if (!placeId || !/^[A-Za-z0-9_-]{8,140}$/.test(placeId)) {
       res.status(400).json({ error: 'Valid Google Place ID is required.' });
@@ -711,7 +737,9 @@ export function registerPlacesDiscoveryRoutes(
         });
         res.status(isQuota ? 429 : 502).json({
           code: isQuota ? 'RESOURCE_EXHAUSTED' : 'PLACES_API_ERROR',
-          error: apiRes.errorText,
+          error: isQuota
+            ? 'Place details quota temporarily reached. Please try again shortly.'
+            : 'Unable to load place details right now.',
         });
         return;
       }
@@ -734,8 +762,8 @@ export function registerPlacesDiscoveryRoutes(
 
       res.json({ place: mapped, cached: false });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to load place details.';
-      res.status(500).json({ code: 'PLACES_FETCH_FAILED', error: msg });
+      console.error('places/details error:', err);
+      res.status(500).json({ code: 'PLACES_FETCH_FAILED', error: 'Failed to load place details.' });
     }
   });
 
@@ -799,9 +827,13 @@ export function registerPlacesDiscoveryRoutes(
       );
 
       if (!apiRes.ok) {
+        console.warn('places/autocomplete upstream error:', apiRes.status, apiRes.errorText);
         res.status(apiRes.status === 429 ? 429 : 502).json({
           code: apiRes.status === 429 ? 'RESOURCE_EXHAUSTED' : 'PLACES_API_ERROR',
-          error: apiRes.errorText,
+          error:
+            apiRes.status === 429
+              ? 'Autocomplete rate limit reached. Please try again shortly.'
+              : 'Autocomplete service temporarily unavailable.',
         });
         return;
       }
@@ -837,7 +869,8 @@ export function registerPlacesDiscoveryRoutes(
       pruneMapCache(autocompleteCache);
       res.json({ suggestions, cached: false });
     } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : 'Autocomplete failed.' });
+      console.error('places/autocomplete error:', err);
+      res.status(500).json({ error: 'Autocomplete failed.' });
     }
   });
 
@@ -1122,7 +1155,8 @@ export function registerPlacesDiscoveryRoutes(
 
       res.json({ places: enriched, textQuery });
     } catch (err) {
-      res.status(500).json({ error: err instanceof Error ? err.message : 'Admin places search failed.' });
+      console.error('admin/places/search error:', err);
+      res.status(500).json({ error: 'Admin places search failed.' });
     }
   });
 
@@ -1220,7 +1254,7 @@ export function registerPlacesDiscoveryRoutes(
       address,
       cleanStr(place.phone, 40),
       directionsUrl,
-      cleanStr(place.websiteUrl, 240),
+      /^https?:\/\//i.test(cleanStr(place.websiteUrl, 240)) ? cleanStr(place.websiteUrl, 240) : '',
       placeId,
       lat,
       lng,
@@ -1238,7 +1272,9 @@ export function registerPlacesDiscoveryRoutes(
       verified ? 1 : 0,
       published ? 1 : 0,
       JSON.stringify(['Imported from Google Places API (New).']),
-      cleanStr(place.viewMapUrl || directionsUrl, 300),
+      /^https?:\/\//i.test(cleanStr(place.viewMapUrl, 300))
+        ? cleanStr(place.viewMapUrl, 300)
+        : directionsUrl,
       sourceType,
       now,
       now

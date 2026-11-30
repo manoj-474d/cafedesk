@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { resolveApiUrl } from '../../context/AuthContext';
+import { safeExternalHttpUrl } from '../../utils/cafeHelpers';
 
 export interface AdminReviewQueueItem {
   id: number;
@@ -377,15 +378,15 @@ export function AdminModerationTab({
                 className="bg-white rounded-2xl border border-[#e2e8f0] p-5 flex flex-col md:flex-row md:items-start justify-between gap-4"
               >
                 <div className="flex flex-col sm:flex-row gap-4 min-w-0">
-                  {item.photo_url && (
+                  {safeExternalHttpUrl(item.photo_url) && (
                     <a
-                      href={item.photo_url}
+                      href={safeExternalHttpUrl(item.photo_url)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="w-28 h-20 rounded-xl overflow-hidden border border-[#e2e8f0] shrink-0 bg-[#f8fafc]"
                     >
                       <img
-                        src={item.photo_url}
+                        src={safeExternalHttpUrl(item.photo_url)}
                         alt={`Community photo for ${item.cafe_name}`}
                         className="w-full h-full object-cover"
                       />

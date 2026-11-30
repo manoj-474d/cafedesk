@@ -15,7 +15,12 @@ import {
 import { resolveApiUrl, getUserAuthHeaders, useAuth } from '../context/AuthContext';
 import { useCms } from '../context/CmsContext';
 import type { CafeLibrarySnapshot } from '../types/subscription';
-import { useDocumentMeta } from '../utils/cafeHelpers';
+import {
+  getCafeDetailRoute,
+  safeExternalHttpUrl,
+  savePendingAuthNext,
+  useDocumentMeta,
+} from '../utils/cafeHelpers';
 
 interface PublicSharedCollectionPayload {
   name: string;
@@ -35,7 +40,7 @@ interface PublicSharedCollectionPayload {
 export function SharedCollectionPage() {
   const { slug } = useParams<{ slug: string }>();
   const { settings } = useCms();
-  const { openUpgradeModal, isSubscribed } = useAuth();
+  const { openUpgradeModal, isSubscribed, authenticated } = useAuth();
 
   const [collection, setCollection] = useState<PublicSharedCollectionPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -220,7 +225,14 @@ export function SharedCollectionPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {collection.items.map((item) => {
             const snap = item.snapshot;
-            const detailPath = `/cafe/${encodeURIComponent(snap.slug || item.cafe_key)}`;
+            const slugOrKey = snap.slug || item.cafe_key;
+            const rawCafePath = `/cafe/${encodeURIComponent(slugOrKey)}`;
+            const detailPath = getCafeDetailRoute(slugOrKey, authenticated);
+            const handleProtectClick = () => {
+              if (!authenticated) {
+                savePendingAuthNext(rawCafePath);
+              }
+            };
             return (
               <article
                 key={item.cafe_key}
@@ -229,7 +241,11 @@ export function SharedCollectionPage() {
                 <div className="space-y-2">
                   <p className="text-xs font-semibold text-[#b45309]">{snap.area || 'Bengaluru'}</p>
                   <h2 className="font-serif-display text-xl font-bold text-[#1c1613]">
-                    <Link to={detailPath} className="hover:text-[#b45309] transition-colors">
+                    <Link
+                      to={detailPath}
+                      onClick={handleProtectClick}
+                      className="hover:text-[#b45309] transition-colors"
+                    >
                       {snap.name}
                     </Link>
                   </h2>
@@ -263,14 +279,15 @@ export function SharedCollectionPage() {
                 <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#e6ddd0]">
                   <Link
                     to={detailPath}
+                    onClick={handleProtectClick}
                     className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#1c1613] hover:bg-[#b45309] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                   >
-                    <span>Open Cafe Guide</span>
+                    <span>View Details</span>
                     <ArrowUpRight className="w-3.5 h-3.5" />
                   </Link>
-                  {snap.map_link && (
+                  {safeExternalHttpUrl(snap.map_link) && (
                     <a
-                      href={snap.map_link}
+                      href={safeExternalHttpUrl(snap.map_link)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="min-h-[40px] px-3 py-2 rounded-xl bg-[#faf7f2] border border-[#e6ddd0] hover:border-[#b45309] text-xs font-semibold text-[#1c1613] inline-flex items-center gap-1"

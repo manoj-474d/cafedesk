@@ -389,7 +389,8 @@ export function registerAdminEcosystemRoutes(app: Express): void {
       db.exec('COMMIT');
     } catch (err) {
       db.exec('ROLLBACK');
-      res.status(500).json({ error: (err as Error).message || 'Failed to update contribution.' });
+      console.error('Failed to update contribution:', err);
+      res.status(500).json({ error: 'Failed to update contribution.' });
       return;
     }
 
@@ -479,7 +480,8 @@ export function registerAdminEcosystemRoutes(app: Express): void {
         db.exec('COMMIT');
       } catch (err) {
         db.exec('ROLLBACK');
-        res.status(500).json({ error: (err as Error).message || 'Failed to update claim.' });
+        console.error('Failed to update claim:', err);
+        res.status(500).json({ error: 'Failed to update claim.' });
         return;
       }
 
@@ -706,7 +708,8 @@ export function registerAdminEcosystemRoutes(app: Express): void {
         db.exec('COMMIT');
       } catch (err) {
         db.exec('ROLLBACK');
-        res.status(500).json({ error: (err as Error).message || 'Failed to review owner change.' });
+        console.error('Failed to review owner change:', err);
+        res.status(500).json({ error: 'Failed to review owner change.' });
         return;
       }
 

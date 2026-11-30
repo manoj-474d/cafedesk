@@ -321,11 +321,17 @@ const DEV_MUTATION_ORIGINS = new Set([
   'http://127.0.0.1:5173',
 ]);
 
-function isAllowedSameOriginForMutation(req: Request, env: AdminWorkerEnv): boolean {
+function isAllowedSameOriginForMutation(
+  req: Request,
+  env: AdminWorkerEnv & { ALLOW_DEV_ORIGINS?: string }
+): boolean {
   const origin = req.headers.get('origin');
   if (!origin) return true; // Non-browser/direct same-origin requests without Origin header rely on CSRF token
-  const reqOrigin = new URL(req.url).origin;
+  const parsedReq = new URL(req.url);
+  const reqOrigin = parsedReq.origin;
   if (origin === reqOrigin) return true;
+  const isLocalHost = parsedReq.hostname === 'localhost' || parsedReq.hostname === '127.0.0.1';
+  const allowDevOrigins = isLocalHost || env.ALLOW_DEV_ORIGINS === 'true';
   const allowedList = (env.ALLOWED_ORIGINS || '')
     .split(',')
     .map((s) => s.trim())
@@ -334,7 +340,7 @@ function isAllowedSameOriginForMutation(req: Request, env: AdminWorkerEnv): bool
     origin === 'https://cafedesk.space' ||
     origin === 'https://www.cafedesk.space' ||
     (origin.startsWith('https://') && origin.endsWith('.cafedesk.space')) ||
-    DEV_MUTATION_ORIGINS.has(origin) ||
+    (allowDevOrigins && DEV_MUTATION_ORIGINS.has(origin)) ||
     allowedList.includes(origin)
   );
 }
@@ -860,10 +866,62 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
       'cafes_catalog',
       null
     );
-    return bridge.jsonResponse(request, env, {
-      locations: Array.isArray(storedLocations) && storedLocations.length > 0
+    const rawLocations =
+      Array.isArray(storedLocations) && storedLocations.length > 0
         ? storedLocations
-        : buildDefaultWorkerLocations(),
+        : buildDefaultWorkerLocations();
+
+    const currentAdmin = await resolveAuthenticatedWorkerAdmin(request, env, bridge);
+    const stripItemPrice = (text: string): string =>
+      String(text || '')
+        .replace(/\s*\([^)]*(?:₹|Rs\.?)[^)]*\)/gi, '')
+        .replace(/\s*(?:from|under|at|approx\.?)?\s*₹\s*\d+(?:\s*[–-]\s*₹?\s*\d+)?/gi, '')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+
+    const publicLocations = currentAdmin
+      ? rawLocations
+      : rawLocations
+          .filter((loc) => loc.published !== false)
+          .map((cafe) => {
+            const copy: LocationItem = {
+              ...cafe,
+              wifi_mbps: null,
+              wifi_password: '',
+              sockets_count: null,
+              seating_info: '',
+              ambience: '',
+              min_spend: null,
+              time_limit: null,
+              avoid_if: null,
+              claims: [],
+              popular_items: (cafe.popular_items || []).map(stripItemPrice).filter(Boolean),
+              menu_services: [],
+              menu_items: [],
+              menu_url: '',
+              avg_cost_per_person: null,
+              price_range: '',
+              coffee_price: null,
+              tea_price: null,
+              snacks_price: null,
+              meals_price: null,
+              facilities: [],
+              website_url: '',
+              instagram_url: '',
+              other_social_links: '',
+              phone: '',
+              offers: [],
+              student_discount: null,
+              subscriber_benefits: [],
+            };
+            delete copy.access_rule;
+            delete copy.allowed_plan_ids;
+            delete copy.locked_sections_override;
+            return copy;
+          });
+
+    return bridge.jsonResponse(request, env, {
+      locations: publicLocations,
       settings: mergedSettings,
       navigation: normalizedNav,
       testimonials: [],
@@ -906,6 +964,18 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
 
   // 2. POST /api/admin/setup (one-time initial owner claim when no admin exists)
   if (pathname === '/api/admin/setup' && request.method === 'POST') {
+    const ip = getClientIpFromRequest(request);
+    const setupRl = checkEdgeRateLimit(`worker-admin-setup:${ip}`, 5, 15 * 60 * 1000);
+    if (!setupRl.allowed) {
+      return bridge.jsonResponse(
+        request,
+        env,
+        { error: `Too many setup attempts. Try again in ${setupRl.retryAfterSec} seconds.` },
+        429
+      );
+    }
+    recordEdgeRateAttempt(`worker-admin-setup:${ip}`, 15 * 60 * 1000);
+
     const envBootstrap = getEnvBootstrapAdmin(env);
     const { available: sbAvailable, accounts } = await checkSupabaseAdminTable(env, bridge);
     if (!sbAvailable) {
@@ -1387,15 +1457,17 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
         }),
       });
 
-      console.info(
-        `[CafeDesk Security] Password recovery code for "${admin.username}" (valid 15m): ${recoveryCode}`
-      );
       emailSent = await sendRecoveryCodeEmailIfConfigured(
         env,
         admin.email || envBootstrap.email,
         admin.username,
         recoveryCode
       );
+      if (!emailSent) {
+        console.info(
+          `[CafeDesk Security] Password recovery code for "${admin.username}" (valid 15m): ${recoveryCode}`
+        );
+      }
       await recordWorkerActivity(env, bridge, admin.username, 'Requested password reset', 'Recovery token issued');
     }
 

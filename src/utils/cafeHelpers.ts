@@ -11,6 +11,35 @@ import type { CafeSourceType, LocationItem } from '../types/cms';
 import { getCafeLowestVerifiedMenuPrice } from './smartFoodSearch';
 
 /**
+ * Validates user- or external-supplied URLs so only http(s) schemes are rendered in <a href>.
+ */
+export function safeExternalHttpUrl(raw?: string | null): string | undefined {
+  const value = String(raw || '').trim();
+  if (!value) return undefined;
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.href;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+/**
+ * Validates navigation link URLs allowing relative single-slash paths or http(s) URLs.
+ */
+export function safeLinkHref(raw?: string | null): string | undefined {
+  const value = String(raw || '').trim();
+  if (!value) return undefined;
+  if (value.startsWith('/') && !value.startsWith('//')) {
+    return value;
+  }
+  return safeExternalHttpUrl(value);
+}
+
+/**
  * Parses "8:00 AM – 11:00 PM" or overnight "11:00 AM – 1:30 AM" into minutes from midnight.
  */
 function parseTimeToMinutes(raw: string): number | null {
@@ -574,15 +603,73 @@ export function stripInlineRupeePrice(text: string): string {
     .trim();
 }
 
+export const PENDING_AUTH_NEXT_KEY = 'cafedesk_pending_auth_next';
+
+export function isSafeInternalNextPath(rawPath: string | null | undefined): boolean {
+  const val = String(rawPath || '').trim();
+  if (!val.startsWith('/') || val.startsWith('//')) return false;
+  if (val.startsWith('/login') || val.startsWith('/signup') || val.startsWith('/forgot-password')) {
+    return false;
+  }
+  return true;
+}
+
+export function savePendingAuthNext(nextPath: string): void {
+  if (!isSafeInternalNextPath(nextPath)) return;
+  try {
+    sessionStorage.setItem(PENDING_AUTH_NEXT_KEY, nextPath);
+  } catch {
+    // Ignore storage errors
+  }
+  try {
+    localStorage.setItem(PENDING_AUTH_NEXT_KEY, nextPath);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function readPendingAuthNext(): string {
+  try {
+    const s = sessionStorage.getItem(PENDING_AUTH_NEXT_KEY);
+    if (isSafeInternalNextPath(s)) return s!;
+  } catch {
+    // Ignore storage errors
+  }
+  try {
+    const l = localStorage.getItem(PENDING_AUTH_NEXT_KEY);
+    if (isSafeInternalNextPath(l)) return l!;
+  } catch {
+    // Ignore storage errors
+  }
+  return '';
+}
+
+export function clearPendingAuthNext(): void {
+  try {
+    sessionStorage.removeItem(PENDING_AUTH_NEXT_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+  try {
+    localStorage.removeItem(PENDING_AUTH_NEXT_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 /**
- * Returns the canonical cafe detail route (/cafe/:slug) so guests and crawlers can always open published cafe pages.
+ * Returns the canonical cafe detail route (/cafe/:slug) when authenticated,
+ * or redirects guests to /login?next=/cafe/:slug so every cafe click enforces sign-in.
  */
-export function getCafeDetailRoute(slugOrKey: string, _authenticated?: boolean): string {
+export function getCafeDetailRoute(slugOrKey: string, authenticated?: boolean): string {
   const normalized = slugOrKey.startsWith('/cafe/')
     ? slugOrKey
     : slugOrKey.startsWith('/locations/')
     ? slugOrKey.replace(/^\/locations\//, '/cafe/')
     : `/cafe/${slugOrKey}`;
+  if (!authenticated) {
+    return `/login?next=${encodeURIComponent(normalized)}`;
+  }
   return normalized;
 }
 

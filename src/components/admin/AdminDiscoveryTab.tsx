@@ -39,7 +39,7 @@ import type {
   LocationItem,
   PlacesApiUsageSummary,
 } from '../../types/cms';
-import { getCafeSourceMeta } from '../../utils/cafeHelpers';
+import { getCafeSourceMeta, safeExternalHttpUrl } from '../../utils/cafeHelpers';
 
 interface AdminDiscoveryTabProps {
   csrfToken: string;
@@ -1863,15 +1863,19 @@ export function AdminDiscoveryTab({
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#e2e8f0]">
-                      <a
-                        href={place.viewMapUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#475569] hover:text-[#0f172a]"
-                      >
-                        <span>Google Maps</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
+                      {safeExternalHttpUrl(place.viewMapUrl) ? (
+                        <a
+                          href={safeExternalHttpUrl(place.viewMapUrl)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#475569] hover:text-[#0f172a]"
+                        >
+                          <span>Google Maps</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      ) : (
+                        <span className="text-[11px] text-[#94a3b8]">No map link</span>
+                      )}
 
                       {place.alreadyImported ? (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#ecfdf5] border border-[#a7f3d0] text-[#16a34a] font-semibold">

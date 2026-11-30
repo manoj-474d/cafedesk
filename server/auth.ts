@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { getDb } from './db.ts';
+import { verifySupabaseAccessToken } from './supabaseAdmin.ts';
 
 export const SESSION_COOKIE_NAME = 'cafedesk_admin_session';
 export const USER_SESSION_COOKIE_NAME = 'cafedesk_user_session';
@@ -327,7 +328,7 @@ export function isTrustedMutationOrigin(req: Request): boolean {
     if (rawHost && originUrl.host.toLowerCase() === rawHost) {
       return true;
     }
-    if (DEV_TRUSTED_ORIGINS.has(origin)) {
+    if (process.env.NODE_ENV !== 'production' && DEV_TRUSTED_ORIGINS.has(origin)) {
       return true;
     }
     const allowedEnv = (process.env.ALLOWED_ORIGINS || '')
@@ -551,6 +552,99 @@ export function resolveUserFromRequest(req: Request, res?: Response): Authentica
     status: row.status === 'suspended' ? 'suspended' : 'active',
     csrfToken: row.csrf_token,
     sessionId: row.session_id,
+  };
+}
+
+export async function resolveUserOrSupabaseFromRequest(
+  req: Request,
+  res?: Response
+): Promise<AuthenticatedUser | null> {
+  const sessionUser = resolveUserFromRequest(req, res);
+  if (sessionUser) {
+    return sessionUser.status === 'active' ? sessionUser : null;
+  }
+
+  const authHeader = String(req.headers.authorization || '');
+  const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!bearerToken) return null;
+
+  const sbUser = await verifySupabaseAccessToken(bearerToken);
+  const sbMeta = (sbUser?.user_metadata || {}) as Record<string, unknown>;
+  const email = String(sbUser?.email || sbMeta.email || '').trim().toLowerCase();
+  if (!sbUser || !email) return null;
+
+  const sbBannedUntil = (sbUser as unknown as { banned_until?: string | null }).banned_until;
+  if (sbBannedUntil && new Date(sbBannedUntil).getTime() > Date.now()) {
+    return null;
+  }
+
+  const db = getDb();
+  let row = db
+    .prepare(
+      'SELECT id, name, email, auth_provider, email_verified, status FROM users WHERE supabase_id = ? OR email = ?'
+    )
+    .get(sbUser.id, email) as
+    | {
+        id: number;
+        name: string;
+        email: string;
+        auth_provider: string;
+        email_verified: number;
+        status: string;
+      }
+    | undefined;
+
+  if (!row) {
+    const sbAppMeta = (sbUser.app_metadata || {}) as Record<string, unknown>;
+    const provider: 'email' | 'google' = sbAppMeta.provider === 'google' ? 'google' : 'email';
+    const displayName =
+      String(sbMeta.full_name || sbMeta.name || email.split('@')[0] || 'Cafe Desk Member').slice(0, 80);
+    const now = Date.now();
+    const inserted = db
+      .prepare(
+        `INSERT INTO users
+         (supabase_id, name, email, phone, avatar_url, password_hash, auth_provider, email_verified, status, last_login_at, created_at, updated_at)
+         VALUES (?, ?, ?, '', '', ?, ?, ?, 'active', ?, ?, ?)`
+      )
+      .run(
+        sbUser.id,
+        displayName,
+        email,
+        hashPassword(crypto.randomBytes(24).toString('hex')),
+        provider,
+        sbUser.email_confirmed_at || provider === 'google' ? 1 : 0,
+        now,
+        now,
+        now
+      );
+    const newId = Number(inserted.lastInsertRowid);
+    db.prepare(
+      `INSERT OR IGNORE INTO user_subscriptions (user_id, plan_id, subscribed_price_inr, status, started_at, expires_at, auto_renew, updated_at)
+       VALUES (?, 'free', 0, 'active', ?, NULL, 0, ?)`
+    ).run(newId, now, now);
+    row = {
+      id: newId,
+      name: displayName,
+      email,
+      auth_provider: provider,
+      email_verified: sbUser.email_confirmed_at || provider === 'google' ? 1 : 0,
+      status: 'active',
+    };
+  }
+
+  if (row.status === 'suspended') {
+    return null;
+  }
+
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    authProvider: row.auth_provider === 'google' ? 'google' : 'email',
+    emailVerified: Boolean(row.email_verified),
+    status: 'active',
+    csrfToken: '',
+    sessionId: 0,
   };
 }
 

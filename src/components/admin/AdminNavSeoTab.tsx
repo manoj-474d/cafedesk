@@ -20,6 +20,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { resolveApiUrl } from '../../context/AuthContext';
+import { safeLinkHref } from '../../utils/cafeHelpers';
 import type {
   MediaAsset,
   NavigationItem,
@@ -977,7 +978,7 @@ export function AdminNavSeoTab({
               </div>
               <div className="flex items-center gap-2">
                 <a
-                  href={overrideDraft.path}
+                  href={safeLinkHref(overrideDraft.path) || '/'}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 h-9 px-3 rounded-lg border border-[#cbd5e1] font-semibold text-[#475569] hover:text-[#0f172a]"
@@ -1510,7 +1511,7 @@ export function AdminNavSeoTab({
                       </td>
                       <td className="py-2.5 px-4 font-mono-data whitespace-nowrap">
                         <a
-                          href={kw.target_path}
+                          href={safeLinkHref(kw.target_path) || '/'}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="text-[#b45309] hover:underline inline-flex items-center gap-1"

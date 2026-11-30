@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -56,6 +56,8 @@ import {
   isCafeOpenNow,
   matchesDiscoveryCategoryTab,
   matchesWorkMood,
+  safeExternalHttpUrl,
+  savePendingAuthNext,
   useDocumentMeta,
 } from '../utils/cafeHelpers';
 import {
@@ -180,6 +182,7 @@ export function LocationsPage() {
     activeLocalityMeta,
     loadLocalityPlaces,
   } = useDiscovery();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const FILTERS_STORAGE_KEY = 'cafedesk_locations_filters_v1';
@@ -2599,6 +2602,10 @@ export function LocationsPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {filteredGooglePlaces.map((gc) => {
               const distText = formatDistanceKm(gc.distanceKm);
+              const rawCafePath = getCafeDetailRoute(
+                `google:${encodeURIComponent(gc.placeId)}`,
+                true
+              );
               const detailPath = getCafeDetailRoute(
                 `google:${encodeURIComponent(gc.placeId)}`,
                 authenticated
@@ -2614,11 +2621,20 @@ export function LocationsPage() {
               return (
                 <article
                   key={gc.id}
-                  className="bg-white rounded-2xl border border-[#e6ddd0] shadow-xs overflow-hidden flex flex-col justify-between hover:border-[#b45309]/40 transition-colors"
+                  onClick={(e) => {
+                    const target = e.target as HTMLElement | null;
+                    if (target?.closest('a, button')) return;
+                    if (!authenticated) savePendingAuthNext(rawCafePath);
+                    navigate(detailPath);
+                  }}
+                  className="cursor-pointer bg-white rounded-2xl border border-[#e6ddd0] shadow-xs overflow-hidden flex flex-col justify-between hover:border-[#b45309]/40 transition-colors"
                 >
                   <div>
                     <Link
                       to={detailPath}
+                      onClick={() => {
+                        if (!authenticated) savePendingAuthNext(rawCafePath);
+                      }}
                       className="block relative aspect-[16/10] bg-[#f3ede3] overflow-hidden"
                     >
                       {gc.photos[0] ? (
@@ -2668,7 +2684,13 @@ export function LocationsPage() {
                       </div>
 
                       <h3 className="font-serif-display text-lg font-bold text-[#1c1613] leading-snug">
-                        <Link to={detailPath} className="hover:text-[#b45309] transition-colors">
+                        <Link
+                          to={detailPath}
+                          onClick={() => {
+                            if (!authenticated) savePendingAuthNext(rawCafePath);
+                          }}
+                          className="hover:text-[#b45309] transition-colors"
+                        >
                           {gc.name}
                         </Link>
                       </h3>
@@ -2758,9 +2780,9 @@ export function LocationsPage() {
                     </div>
 
                     <div className="pt-2 border-t border-[#e6ddd0] flex flex-wrap items-center justify-between gap-2 text-xs">
-                      {gc.websiteUrl ? (
+                      {safeExternalHttpUrl(gc.websiteUrl) ? (
                         <a
-                          href={gc.websiteUrl}
+                          href={safeExternalHttpUrl(gc.websiteUrl)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 font-medium text-[#5c4e45] hover:text-[#1c1613]"
@@ -2788,9 +2810,12 @@ export function LocationsPage() {
                         )}
                         <Link
                           to={detailPath}
+                          onClick={() => {
+                            if (!authenticated) savePendingAuthNext(rawCafePath);
+                          }}
                           className="font-semibold text-[#b45309] hover:underline underline-offset-4"
                         >
-                          Details &rarr;
+                          View Details &rarr;
                         </Link>
                       </div>
                     </div>

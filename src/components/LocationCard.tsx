@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowUpRight,
   Bookmark,
@@ -35,6 +35,8 @@ import {
   getCafeSourceMeta,
   getStartingPriceLabel,
   getWorkspaceTypesForCafe,
+  safeExternalHttpUrl,
+  savePendingAuthNext,
   stripInlineRupeePrice,
 } from '../utils/cafeHelpers';
 import { isFamilyFriendlyCafe, isOutdoorFriendly } from '../utils/cafeRecommendations';
@@ -58,6 +60,7 @@ export function LocationCard({
   matchReasons,
   matchedMenuItems,
 }: LocationCardProps) {
+  const navigate = useNavigate();
   const { getEffectiveLocation } = useDiscovery();
   const { settings, isFeatureEnabled } = useCms();
   const {
@@ -92,7 +95,8 @@ export function LocationCard({
   const amenitiesUnlocked = unlocked ? unlocked.amenities : isSubscribed;
   const compareAllowed = hasPermission('compare');
 
-  const detailRoute = getCafeDetailRoute(loc.slug, authenticated);
+  const cafePath = getCafeDetailRoute(loc.slug || loc.id, true);
+  const detailRoute = getCafeDetailRoute(loc.slug || loc.id, authenticated);
   const directionsUrl = buildGoogleMapsDirectionsUrl(loc);
   const sourceMeta = getCafeSourceMeta(loc);
   const startingPrice = menuPricingUnlocked ? getStartingPriceLabel(loc) : 'Plus ₹79';
@@ -110,23 +114,36 @@ export function LocationCard({
   const inCompare = compareList.some((c) => c.id === loc.id);
   const snapshot = locationToLibrarySnapshot(loc);
 
+  const handleOpenCafe = () => {
+    if (!authenticated) {
+      savePendingAuthNext(cafePath);
+    }
+    navigate(detailRoute);
+  };
+
+  const handleCardClick = (e: React.MouseEvent<HTMLElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('a, button')) return;
+    handleOpenCafe();
+  };
+
   const wifiDisplay =
-    loc.wifi_mbps !== null
-      ? `${loc.wifi_mbps} Mbps`
+    wifiUnlocked && loc.wifi_mbps !== null
+      ? `Wi-Fi · ${loc.wifi_mbps} Mbps`
       : loc.wifi_available === 'yes'
-      ? 'Wi-Fi Ready'
+      ? 'Wi-Fi Available'
       : loc.wifi_available === 'no'
       ? 'No Wi-Fi'
-      : 'Not verified';
+      : 'Wi-Fi: Not verified';
 
   const socketsDisplay =
-    loc.sockets_count !== null
-      ? `${loc.sockets_count} plugs`
+    socketsUnlocked && loc.sockets_count !== null
+      ? `${loc.sockets_count} Charging Sockets`
       : loc.charging_sockets === 'yes' || loc.sockets_claimed
-      ? 'Plugs available'
+      ? 'Charging Sockets'
       : loc.charging_sockets === 'no'
-      ? 'No plugs'
-      : 'Not verified';
+      ? 'No Sockets'
+      : 'Sockets: Not verified';
 
   const noiseDisplay = noiseSummary ?? 'Not verified';
 
@@ -183,11 +200,17 @@ export function LocationCard({
   ];
 
   return (
-    <article className="group bg-white rounded-2xl border border-[#e6ddd0] hover:border-[#b45309]/40 shadow-xs hover:shadow-md transition-all overflow-hidden flex flex-col">
+    <article
+      onClick={handleCardClick}
+      className="group cursor-pointer bg-white rounded-2xl border border-[#e6ddd0] hover:border-[#b45309]/40 shadow-xs hover:shadow-md transition-all overflow-hidden flex flex-col"
+    >
       {/* Header Photo */}
       <div className="relative">
         <Link
           to={detailRoute}
+          onClick={() => {
+            if (!authenticated) savePendingAuthNext(cafePath);
+          }}
           className="block relative aspect-[16/10] overflow-hidden bg-[#f3ede3]"
         >
           {approvedPhoto ? (
@@ -277,7 +300,13 @@ export function LocationCard({
         </div>
 
         <h3 className="font-serif-display text-lg sm:text-xl font-bold text-[#1c1613] leading-snug mb-1">
-          <Link to={detailRoute} className="hover:text-[#b45309] transition-colors">
+          <Link
+            to={detailRoute}
+            onClick={() => {
+              if (!authenticated) savePendingAuthNext(cafePath);
+            }}
+            className="hover:text-[#b45309] transition-colors"
+          >
             {loc.name}
           </Link>
         </h3>
@@ -420,50 +449,28 @@ export function LocationCard({
           </p>
         )}
 
-        {/* Work Spec Grid (Strictly Gated) */}
+        {/* Basic Facilities & Gated Specs */}
         <dl className="grid grid-cols-2 gap-y-2 gap-x-3 pt-3 border-t border-[#e6ddd0] text-xs mt-auto">
           <div className="flex items-center gap-1.5 min-w-0">
-            <Wifi className="w-3.5 h-3.5 text-[#1b4d3e] shrink-0" aria-hidden="true" />
-            {wifiUnlocked ? (
-              <dd className="font-mono-data font-medium text-[#1c1613] truncate">{wifiDisplay}</dd>
-            ) : (
-              <button
-                type="button"
-                onClick={() =>
-                  promptSubscription(
-                    'Wi-Fi Availability & Speeds',
-                    'Unlock verified Wi-Fi availability, measured Mbps speeds, and Wi-Fi credentials with a Cafe Desk subscription.'
-                  )
-                }
-                className="inline-flex items-center gap-1 text-[#b45309] font-medium hover:underline truncate text-left"
-              >
-                <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
-                <span className="truncate">{isExpired ? 'Expired' : 'Wi-Fi · Plus'}</span>
-              </button>
-            )}
+            <Wifi
+              className={`w-3.5 h-3.5 shrink-0 ${
+                loc.wifi_available === 'yes' ? 'text-[#1b4d3e]' : 'text-[#8c7a6b]'
+              }`}
+              aria-hidden="true"
+            />
+            <dd className="font-medium text-[#1c1613] truncate">{wifiDisplay}</dd>
           </div>
 
           <div className="flex items-center gap-1.5 min-w-0">
-            <Plug className="w-3.5 h-3.5 text-[#1b4d3e] shrink-0" aria-hidden="true" />
-            {socketsUnlocked ? (
-              <dd className="font-mono-data font-medium text-[#1c1613] truncate">
-                {socketsDisplay}
-              </dd>
-            ) : (
-              <button
-                type="button"
-                onClick={() =>
-                  promptSubscription(
-                    'Power Socket Availability',
-                    'Unlock charging socket counts and plug desk locations with a Cafe Desk subscription.'
-                  )
-                }
-                className="inline-flex items-center gap-1 text-[#b45309] font-medium hover:underline truncate text-left"
-              >
-                <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
-                <span className="truncate">{isExpired ? 'Expired' : 'Plugs · Plus'}</span>
-              </button>
-            )}
+            <Plug
+              className={`w-3.5 h-3.5 shrink-0 ${
+                loc.charging_sockets === 'yes' || loc.sockets_claimed
+                  ? 'text-[#1b4d3e]'
+                  : 'text-[#8c7a6b]'
+              }`}
+              aria-hidden="true"
+            />
+            <dd className="font-medium text-[#1c1613] truncate">{socketsDisplay}</dd>
           </div>
 
           <div className="flex items-center gap-1.5 min-w-0">
@@ -575,9 +582,9 @@ export function LocationCard({
                 {openStatus === 'open' ? 'Open now' : 'Closed'}
               </span>
             )}
-            {amenitiesUnlocked && loc.website_url && (
+            {amenitiesUnlocked && safeExternalHttpUrl(loc.website_url) && (
               <a
-                href={loc.website_url}
+                href={safeExternalHttpUrl(loc.website_url)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 hover:text-[#1c1613]"
@@ -586,9 +593,9 @@ export function LocationCard({
                 <span>Web</span>
               </a>
             )}
-            {amenitiesUnlocked && loc.menu_url && loc.menu_url !== loc.website_url && (
+            {amenitiesUnlocked && safeExternalHttpUrl(loc.menu_url) && loc.menu_url !== loc.website_url && (
               <a
-                href={loc.menu_url}
+                href={safeExternalHttpUrl(loc.menu_url)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 hover:text-[#1c1613]"
@@ -597,9 +604,9 @@ export function LocationCard({
                 <span>Menu</span>
               </a>
             )}
-            {amenitiesUnlocked && loc.instagram_url && (
+            {amenitiesUnlocked && safeExternalHttpUrl(loc.instagram_url) && (
               <a
-                href={loc.instagram_url}
+                href={safeExternalHttpUrl(loc.instagram_url)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 hover:text-[#1c1613]"
@@ -638,9 +645,12 @@ export function LocationCard({
 
             <Link
               to={detailRoute}
+              onClick={() => {
+                if (!authenticated) savePendingAuthNext(cafePath);
+              }}
               className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 rounded-xl bg-[#1c1613] hover:bg-[#b45309] text-white text-xs font-semibold transition-colors"
             >
-              <span>Explore</span>
+              <span>View Details</span>
               <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
             </Link>
           </div>

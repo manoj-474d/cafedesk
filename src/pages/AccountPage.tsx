@@ -99,7 +99,7 @@ export function AccountPage() {
   const [passwordSavedMsg, setPasswordSavedMsg] = useState('');
   const [passwordErrorMsg, setPasswordErrorMsg] = useState('');
   const [verifyCodeInput, setVerifyCodeInput] = useState('');
-  const [devVerifyCode, setDevVerifyCode] = useState('');
+  const [verifyRequested, setVerifyRequested] = useState(false);
   const [verifyError, setVerifyError] = useState('');
   const [billingBusy, setBillingBusy] = useState(false);
   const [achievements, setAchievements] = useState<ExplorerAchievementStatus[]>([]);
@@ -339,11 +339,11 @@ export function AccountPage() {
       credentials: 'include',
       headers: getUserSessionHeaders(),
     });
-    const data = (await res.json()) as { devVerificationCode?: string; error?: string };
+    const data = (await res.json()) as { error?: string };
     if (res.ok) {
-      setDevVerifyCode(data.devVerificationCode || '');
+      setVerifyRequested(true);
     } else {
-      setVerifyError(data.error || 'Failed to generate code.');
+      setVerifyError(data.error || 'Failed to send verification code.');
     }
   };
 
@@ -362,7 +362,7 @@ export function AccountPage() {
       return;
     }
     applyAuthPayload(data);
-    setDevVerifyCode('');
+    setVerifyRequested(false);
     setVerifyCodeInput('');
   };
 
@@ -746,11 +746,10 @@ export function AccountPage() {
       </header>
 
       {/* Email Verification Prompt if Requested */}
-      {!user.email_verified && (devVerifyCode || verifyError) && (
+      {!user.email_verified && (verifyRequested || verifyError) && (
         <section className="rounded-2xl bg-[#ecfdf5] border border-[#bbf7d0] p-5 space-y-3">
           <p className="text-xs font-semibold text-[#1b4d3e]">
-            Confirm Email Verification · Enter code:{' '}
-            {devVerifyCode && <span className="font-mono-data">{devVerifyCode}</span>}
+            Confirm Email Verification · Enter the 6-digit code sent to your inbox
           </p>
           {verifyError && <p className="text-xs font-medium text-[#dc2626]">{verifyError}</p>}
           <form onSubmit={handleConfirmVerification} className="flex flex-wrap gap-2.5">

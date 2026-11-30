@@ -20,12 +20,17 @@ import {
 } from '../context/AuthContext';
 import { useCms } from '../context/CmsContext';
 import { isSupabaseConfigured, supabase, syncOwnSupabaseProfile } from '../lib/supabase';
-import { useDocumentMeta } from '../utils/cafeHelpers';
+import {
+  clearPendingAuthNext,
+  isSafeInternalNextPath,
+  readPendingAuthNext,
+  savePendingAuthNext,
+  useDocumentMeta,
+} from '../utils/cafeHelpers';
 
 type AuthMode = 'login' | 'signup' | 'forgot' | 'reset';
 
 const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
-const PENDING_NEXT_KEY = 'cafedesk_pending_auth_next';
 
 function validateEmailFormat(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
@@ -61,9 +66,16 @@ export function AuthPage() {
       : 'login';
   const initialMode = (searchParams.get('mode') as AuthMode) || pathDefaultMode;
   const upgradeTarget = searchParams.get('upgrade');
-  const rawNext = searchParams.get('next') || sessionStorage.getItem(PENDING_NEXT_KEY) || '';
-  const nextPath = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/';
+  const queryNext = searchParams.get('next');
+  const rawNext = isSafeInternalNextPath(queryNext) ? queryNext! : readPendingAuthNext();
+  const nextPath = isSafeInternalNextPath(rawNext) ? rawNext : '/';
   const isCafeRedirect = nextPath.startsWith('/locations/') || nextPath.startsWith('/cafe/');
+
+  useEffect(() => {
+    if (isSafeInternalNextPath(queryNext)) {
+      savePendingAuthNext(queryNext!);
+    }
+  }, [queryNext]);
 
   const [mode, setMode] = useState<AuthMode>(
     initialMode === 'signup' || initialMode === 'forgot' || initialMode === 'reset'
@@ -76,9 +88,7 @@ export function AuthPage() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [resetCode, setResetCode] = useState('');
-  const [devResetHint, setDevResetHint] = useState('');
   const [verifyCode, setVerifyCode] = useState('');
-  const [devVerifyHint, setDevVerifyHint] = useState('');
   const [needsVerificationPrompt, setNeedsVerificationPrompt] = useState(false);
   const [supabaseVerifyPending, setSupabaseVerifyPending] = useState(false);
   const [supabaseRecoveryActive, setSupabaseRecoveryActive] = useState(false);
@@ -198,7 +208,7 @@ export function AuthPage() {
   // If already logged in and not in verification prompt or recovery step, redirect cleanly
   useEffect(() => {
     if (authenticated && !needsVerificationPrompt && !supabaseRecoveryActive) {
-      sessionStorage.removeItem(PENDING_NEXT_KEY);
+      clearPendingAuthNext();
       if (upgradeTarget === 'plus' || upgradeTarget === 'premium') {
         openCheckout(upgradeTarget);
         navigate('/pricing', { replace: true });
@@ -288,7 +298,7 @@ export function AuthPage() {
   }, [mode, applyAuthPayload]);
 
   const finishAuthNavigation = () => {
-    sessionStorage.removeItem(PENDING_NEXT_KEY);
+    clearPendingAuthNext();
     if (upgradeTarget === 'plus' || upgradeTarget === 'premium') {
       openCheckout(upgradeTarget);
       navigate('/pricing', { replace: true });
@@ -320,7 +330,7 @@ export function AuthPage() {
     setNotice('');
     clearAuthError();
     setGoogleLoading(true);
-    sessionStorage.setItem(PENDING_NEXT_KEY, nextPath);
+    savePendingAuthNext(nextPath);
     try {
       const { error: oauthErr } = await supabase.auth.signInWithOAuth({
         provider: 'google',
@@ -579,7 +589,6 @@ export function AuthPage() {
         });
         const data = (await res.json()) as AuthResponsePayload & {
           error?: string;
-          devVerificationCode?: string;
         };
         if (!res.ok) {
           setError(data.error || 'Could not create account.');
@@ -587,7 +596,6 @@ export function AuthPage() {
           return;
         }
         applyAuthPayload(data);
-        setDevVerifyHint(data.devVerificationCode || '');
         setNeedsVerificationPrompt(true);
         setSubmitting(false);
         return;
@@ -602,7 +610,6 @@ export function AuthPage() {
         const data = (await res.json()) as {
           error?: string;
           message?: string;
-          devResetCode?: string;
         };
         if (!res.ok) {
           setError(data.error || 'Unable to process reset request.');
@@ -610,7 +617,6 @@ export function AuthPage() {
           return;
         }
         setNotice(data.message || 'Check your email for the 6-digit password reset code.');
-        setDevResetHint(data.devResetCode || '');
         setMode('reset');
         setSubmitting(false);
         return;
@@ -632,7 +638,6 @@ export function AuthPage() {
         setPassword('');
         setConfirmPassword('');
         setResetCode('');
-        setDevResetHint('');
         setMode('login');
         setSubmitting(false);
       }
@@ -745,12 +750,6 @@ export function AuthPage() {
             </p>
           </div>
 
-          {devVerifyHint && (
-            <div className="p-3 rounded-lg bg-[#ecfdf5] border border-[#bbf7d0] text-xs text-[#1b4d3e]">
-              Verification code: <strong className="font-mono-data">{devVerifyHint}</strong>
-            </div>
-          )}
-
           {error && (
             <div className="p-3 rounded-lg bg-[#fef2f2] border border-[#fecaca] text-xs font-medium text-[#dc2626]">
               {error}
@@ -801,9 +800,9 @@ export function AuthPage() {
   }
 
   return (
-    <div className="max-w-md mx-auto px-4 py-8 sm:py-16">
+    <div className="max-w-md mx-auto px-4 py-8 sm:py-14">
       <div className="rounded-2xl bg-white border border-[#e6ddd0] p-6 sm:p-8 space-y-6 shadow-xs">
-        <div className="space-y-2 text-center">
+        <div className="space-y-2.5 text-center">
           <span className="inline-block text-[11px] uppercase tracking-[0.14em] font-semibold text-[#b45309]">
             {settings.brand_name} Member Access
           </span>
@@ -813,7 +812,7 @@ export function AuthPage() {
               : mode === 'reset'
               ? 'Set new password'
               : isCafeRedirect
-              ? 'Sign in to view cafe details'
+              ? 'Login to Explore More!'
               : mode === 'signup'
               ? 'Create your account'
               : 'Welcome back'}
@@ -822,12 +821,34 @@ export function AuthPage() {
             {mode === 'forgot' || mode === 'reset'
               ? 'Recover access to your Cafe Desk account cleanly.'
               : isCafeRedirect
-              ? 'Sign in or create a free account to explore cafe details, photos, popular menu items, and directions. Unlock item prices & Wi-Fi specs from ₹79/month.'
+              ? 'Create your free CafeDesk account to discover cafe details, facilities, prices, menus, and more.'
               : mode === 'signup'
-              ? 'Every new account includes Free Explorer (₹0/month) automatically.'
-              : 'Access your Bengaluru cafe plans, saved cafes, and personal collections.'}
+              ? 'Create your free CafeDesk account to discover cafe details, facilities, prices, menus, and more.'
+              : 'Access your Bengaluru cafe details, saved cafes, and personal collections.'}
           </p>
         </div>
+
+        {(mode === 'login' || mode === 'signup') && (
+          <div className="rounded-xl bg-[#faf7f2] border border-[#e6ddd0] p-3.5 text-left space-y-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#1b4d3e]">
+              Included Free With Your Account
+            </p>
+            <ul className="space-y-1 text-xs text-[#57493f]">
+              <li className="flex items-center gap-2">
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#1b4d3e] shrink-0" aria-hidden="true" />
+                <span>Full cafe profiles, timings, address &amp; photo galleries</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#1b4d3e] shrink-0" aria-hidden="true" />
+                <span>Wi-Fi, charging sockets, seating &amp; popular menu items</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#1b4d3e] shrink-0" aria-hidden="true" />
+                <span>Save favourites &amp; return directly to your chosen cafe</span>
+              </li>
+            </ul>
+          </div>
+        )}
 
         {/* Mode Switcher */}
         {(mode === 'login' || mode === 'signup') && (
@@ -868,12 +889,6 @@ export function AuthPage() {
         {notice && (
           <div className="p-3 rounded-lg bg-[#ecfdf5] border border-[#bbf7d0] text-xs font-medium text-[#1b4d3e]">
             {notice}
-          </div>
-        )}
-
-        {devResetHint && (
-          <div className="p-3 rounded-lg bg-[#fffbeb] border border-[#fde68a] text-xs font-medium text-[#92400e]">
-            Password reset code: <strong className="font-mono-data">{devResetHint}</strong>
           </div>
         )}
 
@@ -1053,7 +1068,15 @@ export function AuthPage() {
               <ArrowRight className="w-4 h-4" />
             )}
             <span>
-              {mode === 'login'
+              {submitting
+                ? mode === 'signup'
+                  ? 'Creating your account...'
+                  : mode === 'login'
+                  ? 'Signing in...'
+                  : mode === 'forgot'
+                  ? 'Sending instructions...'
+                  : 'Updating password...'
+                : mode === 'login'
                 ? 'Sign In'
                 : mode === 'signup'
                 ? 'Create Account'
