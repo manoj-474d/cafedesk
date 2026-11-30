@@ -2156,7 +2156,11 @@ export function LocationDetailPage() {
                             {item.photo_url && (
                               <img
                                 src={item.photo_url}
-                                alt={item.name}
+                                alt={`${item.name} at ${location.name}, ${location.area}`}
+                                width={56}
+                                height={56}
+                                loading="lazy"
+                                decoding="async"
                                 referrerPolicy="no-referrer"
                                 className="w-14 h-14 rounded-xl object-cover border border-[#e6ddd0] shrink-0"
                               />
@@ -2900,7 +2904,11 @@ export function LocationDetailPage() {
                           {c.contribution_type === 'photo' && c.photo_url && (
                             <img
                               src={c.photo_url}
-                              alt={String(c.payload.caption || `${location.name} community photo`)}
+                              alt={String(c.payload.caption || `${location.name} cafe in ${location.area}, Bengaluru`)}
+                              width={600}
+                              height={360}
+                              loading="lazy"
+                              decoding="async"
                               className="w-full h-36 object-cover rounded-lg mb-1.5"
                             />
                           )}
@@ -3756,7 +3764,10 @@ export function LocationDetailPage() {
 
             <img
               src={approvedPhotos[safePhotoIdx]}
-              alt={`${location.name} (${location.area}) view ${safePhotoIdx + 1}`}
+              alt={`${location.name} cafe in ${location.area}, Bengaluru – photo ${safePhotoIdx + 1}`}
+              width={1200}
+              height={800}
+              decoding="async"
               referrerPolicy="no-referrer"
               className="max-h-[72vh] max-w-full w-auto object-contain rounded-xl shadow-2xl select-none"
             />
@@ -3794,7 +3805,11 @@ export function LocationDetailPage() {
                 >
                   <img
                     src={photoUrl}
-                    alt={`${location.name} thumbnail ${idx + 1}`}
+                    alt={`${location.name}, ${location.area} photo thumbnail ${idx + 1}`}
+                    width={64}
+                    height={48}
+                    loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover"
                   />

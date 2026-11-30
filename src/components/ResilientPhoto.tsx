@@ -7,6 +7,8 @@ interface ResilientPhotoProps {
   className?: string;
   imgClassName?: string;
   priority?: boolean;
+  width?: number;
+  height?: number;
 }
 
 function getWebpFallback(url: string): string | null {
@@ -23,6 +25,8 @@ export function ResilientPhoto({
   className = '',
   imgClassName = 'w-full h-full object-cover',
   priority = false,
+  width = 800,
+  height = 600,
 }: ResilientPhotoProps) {
   const [activeSrc, setActiveSrc] = useState(src);
   const [failed, setFailed] = useState(false);
@@ -64,6 +68,8 @@ export function ResilientPhoto({
       <img
         src={activeSrc}
         alt={alt}
+        width={width}
+        height={height}
         referrerPolicy="no-referrer"
         loading={priority ? 'eager' : 'lazy'}
         decoding={priority ? 'sync' : 'async'}

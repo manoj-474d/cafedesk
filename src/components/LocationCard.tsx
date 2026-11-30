@@ -194,7 +194,9 @@ export function LocationCard({
             <ResilientPhoto
               key={approvedPhoto}
               src={approvedPhoto}
-              alt={`${loc.name} in ${loc.area}, ${loc.city}`}
+              alt={`${loc.name} cafe in ${loc.area}, ${loc.city || 'Bengaluru'} – coffee and seating`}
+              width={800}
+              height={500}
               className="w-full h-full"
               imgClassName="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
             />

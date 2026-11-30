@@ -479,7 +479,12 @@ export function useDocumentMeta(
   useEffect(() => {
     document.title = title;
 
-    const origin = window.location.origin;
+    const rawOrigin = window.location.origin;
+    const origin =
+      window.location.hostname === 'cafedesk.space' ||
+      window.location.hostname === 'www.cafedesk.space'
+        ? 'https://cafedesk.space'
+        : rawOrigin;
     const rawCanonicalPath = options?.canonicalPath ?? window.location.pathname;
     const cleanCanonicalPath =
       rawCanonicalPath === '/' ? '/' : rawCanonicalPath.replace(/\/+$/, '');
@@ -499,9 +504,11 @@ export function useDocumentMeta(
 
     setOrCreateMeta('name', 'description', description);
     setOrCreateMeta('property', 'og:type', options?.ogType || 'website');
+    setOrCreateMeta('property', 'og:site_name', 'Cafe Desk');
     setOrCreateMeta('property', 'og:url', canonicalUrl);
     setOrCreateMeta('property', 'og:title', title);
     setOrCreateMeta('property', 'og:description', description);
+    setOrCreateMeta('name', 'twitter:card', 'summary_large_image');
     setOrCreateMeta('name', 'twitter:title', title);
     setOrCreateMeta('name', 'twitter:description', description);
 

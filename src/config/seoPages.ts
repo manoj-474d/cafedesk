@@ -1515,9 +1515,148 @@ export function matchesIntentKey(loc: LocationItem, intentPrefix: string): boole
   }
 }
 
+export interface ResolvedSeoPageEntry {
+  def: SeoLandingPageDef;
+  isBangaloreAlias: boolean;
+  canonicalPath: string;
+  title: string;
+  metaDescription: string;
+  h1: string;
+  kicker: string;
+}
+
+const BANGALORE_SEO_ALIASES: Record<
+  string,
+  {
+    targetSlug: string;
+    title: string;
+    metaDescription: string;
+    h1: string;
+    kicker: string;
+  }
+> = {
+  '/cafes-in-bangalore': {
+    targetSlug: 'cafes-in-bengaluru',
+    title: 'Cafes in Bangalore (Bengaluru) – Coffee, Tea & Wi-Fi | CafeDesk',
+    metaDescription:
+      'Discover the best cafes in Bangalore (Bengaluru) across Indiranagar, Koramangala, Jayanagar, Whitefield & Jalahalli with menus, prices, Wi-Fi and maps.',
+    h1: 'Cafes in Bangalore & Bengaluru Across Every Neighbourhood',
+    kicker: 'Bangalore Citywide Directory',
+  },
+  '/best-cafes-in-bangalore': {
+    targetSlug: 'best-cafes-in-bengaluru',
+    title: 'Best Cafes in Bangalore – Coffee, Study & Remote Work | CafeDesk',
+    metaDescription:
+      'Explore the best cafes in Bangalore across Indiranagar, Koramangala, HSR Layout, Jayanagar & Whitefield with verified Wi-Fi, budgets & Google Maps directions.',
+    h1: 'Best Cafes in Bangalore for Coffee, Study & Remote Work',
+    kicker: 'Best Cafes in Bangalore',
+  },
+  '/affordable-cafes-in-bangalore': {
+    targetSlug: 'affordable-cafes-in-bengaluru',
+    title: 'Affordable Cafes in Bangalore (₹50–₹250 Guide) | CafeDesk',
+    metaDescription:
+      'Find affordable cafes in Bangalore for students & daily coffee runs. Browse budget tea shops, filter kaapi corners, bakeries & snack cafes under ₹250.',
+    h1: 'Affordable & Budget-Friendly Cafes in Bangalore (₹50–₹250)',
+    kicker: 'Affordable Bangalore Cafes',
+  },
+  '/budget-cafes-in-bangalore': {
+    targetSlug: 'budget-cafes-in-bengaluru',
+    title: 'Budget Cafes in Bangalore – Student & Daily Hangouts | CafeDesk',
+    metaDescription:
+      'Discover budget cafes in Bangalore for daily college breaks, ₹100–₹220 coffee and snacks, and value study seating across every neighbourhood.',
+    h1: 'Budget Cafes in Bangalore for Students & Daily Coffee Runs',
+    kicker: 'Bangalore Budget Picks',
+  },
+  '/coffee-shops-in-bangalore': {
+    targetSlug: 'coffee-shops-in-bengaluru',
+    title: 'Best Coffee Shops in Bangalore – Specialty & Kaapi | CafeDesk',
+    metaDescription:
+      'Discover Bangalore’s top specialty coffee roasters and local filter kaapi shops across Indiranagar, Koramangala, Church Street, Jayanagar & Whitefield.',
+    h1: 'Best Coffee Shops in Bangalore: Specialty Roasters & Local Kaapi',
+    kicker: 'Bangalore Coffee Guide',
+  },
+  '/cafes-with-wifi-in-bangalore': {
+    targetSlug: 'cafes-with-wifi-in-bengaluru',
+    title: 'Cafes with Wi-Fi in Bangalore – Verified List | CafeDesk',
+    metaDescription:
+      'Browse Bangalore cafes with confirmed customer Wi-Fi across Indiranagar, Koramangala, MG Road, Church Street, Whitefield, Jayanagar & Electronic City.',
+    h1: 'Cafes with Confirmed Wi-Fi in Bangalore',
+    kicker: 'Bangalore Wi-Fi Cafes',
+  },
+  '/laptop-friendly-cafes-in-bangalore': {
+    targetSlug: 'laptop-friendly-cafes-in-bengaluru',
+    title: 'Laptop-Friendly Cafes in Bangalore – Work & Wi-Fi | CafeDesk',
+    metaDescription:
+      'Discover laptop-friendly cafes in Bangalore with confirmed Wi-Fi, desk ergonomics & remote-work seating across Indiranagar, Koramangala, HSR & Whitefield.',
+    h1: 'Best Laptop-Friendly Cafes in Bangalore for Remote Work',
+    kicker: 'Bangalore Laptop Workspaces',
+  },
+  '/cafes-with-charging-sockets-in-bangalore': {
+    targetSlug: 'cafes-with-charging-points-in-bengaluru',
+    title: 'Cafes with Charging Sockets in Bangalore – Power Plugs | CafeDesk',
+    metaDescription:
+      'Find laptop-friendly Bangalore cafes with verified charging sockets & wall power points across Indiranagar, Koramangala, HSR Layout, Jayanagar & Whitefield.',
+    h1: 'Cafes with Verified Charging Sockets & Power Points in Bangalore',
+    kicker: 'Bangalore Power Sockets',
+  },
+  '/cafes-with-charging-points-in-bangalore': {
+    targetSlug: 'cafes-with-charging-points-in-bengaluru',
+    title: 'Cafes with Charging Points in Bangalore – Power Sockets | CafeDesk',
+    metaDescription:
+      'Find laptop-friendly Bangalore cafes with verified charging points & wall power sockets across Indiranagar, Koramangala, HSR Layout, Jayanagar & Whitefield.',
+    h1: 'Cafes with Verified Charging Points & Power Sockets in Bangalore',
+    kicker: 'Bangalore Power Sockets',
+  },
+  '/tea-shops-in-bangalore': {
+    targetSlug: 'tea-shops-in-bengaluru',
+    title: 'Tea Shops & Chai Cafes in Bangalore (₹20–₹100) | CafeDesk',
+    metaDescription:
+      'Find popular tea shops, dum chai corners & ginger tea cafes in Bangalore across Indiranagar, Marathahalli, Banashankari, Electronic City & HSR Layout.',
+    h1: 'Best Tea Shops & Chai Cafes in Bangalore',
+    kicker: 'Bangalore Tea & Chai Spots',
+  },
+  '/bakeries-in-bangalore': {
+    targetSlug: 'bakeries-in-bengaluru',
+    title: 'Bakeries & Snack Cafes in Bangalore – Puffs & Pastries | CafeDesk',
+    metaDescription:
+      'Explore Bangalore bakery cafes and snack spots serving veg puffs, bun maska, croissants, sandwiches & pastries in Koramangala, Rajajinagar & Vijayanagar.',
+    h1: 'Best Bakeries & Evening Snack Cafes in Bangalore',
+    kicker: 'Bangalore Bakeries & Snacks',
+  },
+};
+
 export function resolveSeoPageByPath(pathname: string): SeoLandingPageDef | undefined {
   const normalized = pathname.replace(/\/+$/, '') || '/';
   return LOCAL_SEO_PAGES.find((p) => p.path === normalized || `/${p.slug}` === normalized);
+}
+
+export function resolveSeoPageWithAlias(pathname: string): ResolvedSeoPageEntry | null {
+  const normalized = pathname.replace(/\/+$/, '') || '/';
+  const direct = resolveSeoPageByPath(normalized);
+  if (direct) {
+    return {
+      def: direct,
+      isBangaloreAlias: false,
+      canonicalPath: direct.path,
+      title: direct.title,
+      metaDescription: direct.metaDescription,
+      h1: direct.h1,
+      kicker: direct.kicker,
+    };
+  }
+  const alias = BANGALORE_SEO_ALIASES[normalized];
+  if (!alias) return null;
+  const target = LOCAL_SEO_PAGES.find((p) => p.slug === alias.targetSlug);
+  if (!target) return null;
+  return {
+    def: target,
+    isBangaloreAlias: true,
+    canonicalPath: target.path,
+    title: alias.title,
+    metaDescription: alias.metaDescription,
+    h1: alias.h1,
+    kicker: alias.kicker,
+  };
 }
 
 export function filterCafesForSeoPage(

@@ -913,15 +913,15 @@ export function HomePage() {
           !settings.hero_tagline ||
           settings.hero_tagline === 'Find Your Perfect Cafe in Bengaluru.' ||
           settings.hero_tagline === 'Find Your Perfect Workspace.'
-            ? 'Every Bengaluru Cafe, Chai Spot & Work Table.'
+            ? 'Best Cafes in Bengaluru — Coffee, Tea & Wi-Fi Spaces.'
             : settings.hero_tagline;
         const heroSub =
           !settings.hero_subtitle ||
           settings.hero_subtitle.startsWith("Discover Bengaluru's cafes for affordable coffee") ||
           settings.hero_subtitle === 'Discover cafes to work, study, meet and relax.'
             ? menuPricingUnlocked
-              ? 'From ₹15 chai stalls, family brunch bakeries, and dessert rooms to quiet study & laptop-ready workspaces across Bengaluru.'
-              : 'From neighbourhood chai spots, bakeries, family dining, and dessert rooms to laptop-friendly workspaces. Unlock item prices from ₹79/mo.'
+              ? 'Find affordable cafes, coffee shops, tea spots, charging sockets, and laptop-friendly workspaces across Bengaluru & Bangalore.'
+              : 'Discover affordable cafes, coffee shops, tea stalls, bakeries, and laptop-friendly Wi-Fi workspaces across Bengaluru. Unlock item prices from ₹79/mo.'
             : settings.hero_subtitle;
 
         return (
@@ -934,6 +934,10 @@ export function HomePage() {
                 <img
                   src={settings.hero_image_url}
                   alt=""
+                  width={1600}
+                  height={900}
+                  loading="eager"
+                  decoding="async"
                   className="w-full h-full object-cover opacity-25"
                 />
                 <div className="absolute inset-0 bg-gradient-to-b from-[#1c1613]/85 via-[#1c1613]/80 to-[#1c1613]" />
@@ -1595,11 +1599,11 @@ export function HomePage() {
                       id="home-locations-heading"
                       className="font-serif-display text-3xl sm:text-4xl font-bold text-[#1c1613]"
                     >
-                      Explore cafes by Bengaluru locality
+                      Best cafes, coffee shops &amp; tea spots by Bengaluru locality
                     </h2>
                     <p className="text-sm sm:text-base text-[#5c4e45]">
-                      Browse affordable tea &amp; coffee shops, bakery cafes, and Wi-Fi work spots.
-                      Compare food budgets, charging sockets, and official cafe links.
+                      Compare affordable cafes, budget coffee &amp; tea shops, bakeries, Wi-Fi
+                      cafes, and laptop-friendly spaces with charging sockets across Bangalore.
                     </p>
                   </div>
 
@@ -1838,12 +1842,13 @@ export function HomePage() {
                         Bengaluru Local Discovery Index
                       </p>
                       <h3 className="font-serif-display text-2xl font-bold text-[#1c1613]">
-                        Explore Bengaluru cafes by neighbourhood, coffee style &amp; budget
+                        Best cafes in Bangalore &amp; Bengaluru by area, Wi-Fi &amp; budget
                       </h3>
                       <p className="text-sm text-[#5c4e45] leading-relaxed">
-                        CafeDesk maps neighbourhood coffee houses, budget tea stalls, bakeries,
-                        study spots, and laptop-friendly workspaces across every Bengaluru zone —
-                        from Koramangala and Indiranagar to North and West residential corridors.
+                        CafeDesk maps affordable cafes, coffee shops, tea stalls, bakeries, study
+                        spots, and laptop-friendly workspaces with Wi-Fi and charging sockets across
+                        every Bengaluru zone — from Koramangala and Indiranagar to North and West
+                        corridors.
                       </p>
                     </div>
                     <Link
@@ -1861,7 +1866,7 @@ export function HomePage() {
                       </p>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
                         {LOCAL_SEO_PAGES.filter((p) => p.group !== 'locality')
-                          .slice(0, 12)
+                          .slice(0, 14)
                           .map((p) => (
                             <Link
                               key={p.slug}
@@ -1953,6 +1958,8 @@ export function HomePage() {
                       <ResilientPhoto
                         src={item.url}
                         alt={item.alt}
+                        width={800}
+                        height={600}
                         className="w-full aspect-[4/3]"
                         imgClassName="w-full h-full object-cover"
                       />
@@ -1981,6 +1988,8 @@ export function HomePage() {
                 <ResilientPhoto
                   src={settings.services_image_url}
                   alt="Remote worker enjoying sunlit window desk with power outlets and specialty cold brew"
+                  width={800}
+                  height={600}
                   className="w-full h-full min-h-[300px] rounded-2xl border border-[#e6ddd0] shadow-xs"
                   imgClassName="w-full h-full object-cover"
                 />

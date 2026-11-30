@@ -611,6 +611,10 @@ export function CafeAutocompleteSearch({
                       <img
                         src={thumb}
                         alt=""
+                        width={40}
+                        height={40}
+                        loading="lazy"
+                        decoding="async"
                         className="w-10 h-10 rounded-lg object-cover border border-[#e6ddd0] shrink-0"
                       />
                     ) : (

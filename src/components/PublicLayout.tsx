@@ -160,7 +160,10 @@ export function PublicLayout() {
             {settings.logo_url && (
               <img
                 src={settings.logo_url}
-                alt={settings.brand_name}
+                alt={`${settings.brand_name} Bengaluru cafe directory logo`}
+                width={32}
+                height={32}
+                decoding="async"
                 referrerPolicy="no-referrer"
                 className="w-8 h-8 rounded-lg object-cover border border-[#e6ddd0] shrink-0"
               />
@@ -222,6 +225,9 @@ export function PublicLayout() {
                   <img
                     src={user.avatar_url}
                     alt={user.name}
+                    width={20}
+                    height={20}
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     className="w-5 h-5 rounded-full object-cover border border-[#e6ddd0] shrink-0"
                   />

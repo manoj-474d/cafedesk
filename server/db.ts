@@ -354,9 +354,9 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
     },
   ],
 
-  seo_home_title: 'CafeDesk – Discover Best Cafes in Bengaluru | Affordable Cafes Near You',
+  seo_home_title: 'CafeDesk – Best Cafes in Bengaluru | Affordable Cafes Near You',
   seo_home_description:
-    'Discover cafes in Bengaluru with CafeDesk. Explore affordable cafes, coffee shops, tea spots, menus, laptop-friendly spaces, Wi-Fi facilities and nearby places.',
+    'Discover the best cafes in Bengaluru with CafeDesk. Find affordable cafes, coffee shops, budget-friendly places, Wi-Fi cafes, laptop-friendly spaces and great places to hang out near you.',
   seo_locations_title: 'Explore Bengaluru Cafes & Interactive Map | Cafe Desk',
   seo_locations_description:
     'Explore Bengaluru cafes by locality, live distance, budget (₹50–₹500+), tea & snacks, Wi-Fi, charging sockets, and official cafe websites.',
@@ -1649,6 +1649,11 @@ export function getDb(): DatabaseSync {
       DEFAULT_SITE_SETTINGS.seo_home_title,
     ],
     [
+      'seo_home_title',
+      'CafeDesk – Discover Best Cafes in Bengaluru | Affordable Cafes Near You',
+      DEFAULT_SITE_SETTINGS.seo_home_title,
+    ],
+    [
       'seo_home_description',
       "Discover Bengaluru's Wi-Fi cafes across Indiranagar, Koramangala, HSR Layout, Whitefield, Jayanagar & more. Find your next coffee, workspace, or study spot.",
       DEFAULT_SITE_SETTINGS.seo_home_description,
@@ -1661,6 +1666,11 @@ export function getDb(): DatabaseSync {
     [
       'seo_home_description',
       'Discover Bengaluru cafes for affordable tea & coffee (₹50–₹300), bakery snacks, studying, meetings, and laptop work across Indiranagar, Koramangala, Banashankari, Malleshwaram & more.',
+      DEFAULT_SITE_SETTINGS.seo_home_description,
+    ],
+    [
+      'seo_home_description',
+      'Discover cafes in Bengaluru with CafeDesk. Explore affordable cafes, coffee shops, tea spots, menus, laptop-friendly spaces, Wi-Fi facilities and nearby places.',
       DEFAULT_SITE_SETTINGS.seo_home_description,
     ],
     [

@@ -7,7 +7,7 @@ import {
   LOCAL_SEO_PAGES,
   matchesIntentKey,
   parseDynamicSeoPath,
-  resolveSeoPageByPath,
+  resolveSeoPageWithAlias,
   type SeoLandingPageDef,
 } from '../src/config/seoPages.ts';
 import type {
@@ -274,9 +274,10 @@ export function resolveDynamicSeoPagePayload(
   );
   const override = getSeoOverrideByPathFromDb(cleanPath);
 
-  // 1. Static / canonical SEO page definition in LOCAL_SEO_PAGES
-  const staticDef = resolveSeoPageByPath(cleanPath);
-  if (staticDef) {
+  // 1. Static / canonical SEO page or Bangalore synonym alias in LOCAL_SEO_PAGES
+  const staticEntry = resolveSeoPageWithAlias(cleanPath);
+  const staticDef = staticEntry?.def;
+  if (staticEntry && staticDef) {
     const matchedLocality = findLocalityForStaticSeoPage(staticDef, activeLocalities);
     let places: LocationItem[] = filterCafesForSeoPage(curatedAll, staticDef).map((c) =>
       sanitizeCafeForAccess(c, viewer, settings)
@@ -354,14 +355,14 @@ export function resolveDynamicSeoPagePayload(
     const isIndexable = places.length > 0;
     const payload: ResolvedDynamicSeoPagePayload = {
       found: true,
-      path: staticDef.path,
+      path: cleanPath,
       pageType: staticDef.group === 'locality' ? 'locality' : 'intent',
       slug: staticDef.slug,
-      kicker: staticDef.kicker,
-      title: staticDef.title,
-      metaDescription: staticDef.metaDescription,
-      canonicalPath: staticDef.path,
-      h1: staticDef.h1,
+      kicker: staticEntry.kicker,
+      title: staticEntry.title,
+      metaDescription: staticEntry.metaDescription,
+      canonicalPath: staticEntry.canonicalPath,
+      h1: staticEntry.h1,
       intro: staticDef.intro,
       highlights: staticDef.highlights,
       faqs: staticDef.faqs,
@@ -694,25 +695,31 @@ export function resolveRouteSeoHeadAndBody(
   if (cleanPath === '/') {
     const homeTitle =
       settings.seo_home_title ||
-      'CafeDesk – Discover Best Cafes in Bengaluru | Affordable Cafes Near You';
+      'CafeDesk – Best Cafes in Bengaluru | Affordable Cafes Near You';
     const homeDesc =
       settings.seo_home_description ||
-      'Discover cafes in Bengaluru with CafeDesk. Explore affordable cafes, coffee shops, tea spots, menus, laptop-friendly spaces, Wi-Fi facilities and nearby places.';
+      'Discover the best cafes in Bengaluru with CafeDesk. Find affordable cafes, coffee shops, budget-friendly places, Wi-Fi cafes, laptop-friendly spaces and great places to hang out near you.';
     const popularLocalityLinks = [
+      { label: 'Cafes in Bengaluru', href: '/cafes-in-bengaluru' },
+      { label: 'Best Cafes in Bangalore', href: '/best-cafes-in-bangalore' },
+      { label: 'Affordable Cafes in Bengaluru', href: '/affordable-cafes-in-bengaluru' },
+      { label: 'Budget Cafes in Bengaluru', href: '/budget-cafes-in-bengaluru' },
+      { label: 'Coffee Shops in Bengaluru', href: '/coffee-shops-in-bengaluru' },
+      { label: 'Tea Shops in Bengaluru', href: '/tea-shops-in-bengaluru' },
+      { label: 'Bakeries in Bengaluru', href: '/bakeries-in-bengaluru' },
+      { label: 'Cafes with Wi-Fi in Bengaluru', href: '/cafes-with-wifi-in-bengaluru' },
+      { label: 'Cafes with Charging Points in Bengaluru', href: '/cafes-with-charging-points-in-bengaluru' },
+      { label: 'Laptop-Friendly Cafes in Bengaluru', href: '/laptop-friendly-cafes-in-bengaluru' },
       { label: 'Cafes in Koramangala', href: '/cafes-in-koramangala' },
       { label: 'Cafes in Indiranagar', href: '/cafes-in-indiranagar' },
       { label: 'Cafes in HSR Layout', href: '/cafes-in-hsr-layout' },
       { label: 'Cafes in Jayanagar', href: '/cafes-in-jayanagar' },
       { label: 'Cafes in Whitefield', href: '/cafes-in-whitefield' },
+      { label: 'Cafes in Yelahanka', href: '/cafes-in-yelahanka' },
+      { label: 'Cafes in Rajajinagar', href: '/cafes-in-rajajinagar' },
+      { label: 'Cafes in Electronic City', href: '/cafes-in-electronic-city' },
       { label: 'Cafes in Jalahalli', href: '/cafes-in-jalahalli' },
-      { label: 'Cafes in Hesaraghatta', href: '/cafes-in-hesaraghatta' },
-      { label: 'Cafes in Nagasandra', href: '/cafes-in-nagasandra' },
       { label: 'Cafes in Peenya', href: '/cafes-in-peenya' },
-      { label: 'Affordable Cafes in Bengaluru', href: '/affordable-cafes-in-bengaluru' },
-      { label: 'Coffee Shops in Bengaluru', href: '/coffee-shops-in-bengaluru' },
-      { label: 'Tea Shops in Bengaluru', href: '/tea-shops-in-bengaluru' },
-      { label: 'Bakeries in Bengaluru', href: '/bakeries-in-bengaluru' },
-      { label: 'Laptop-Friendly Cafes in Bengaluru', href: '/laptop-friendly-cafes-in-bengaluru' },
       { label: 'Bengaluru Cafe Guides', href: '/guides' },
     ];
     const homeItemList = buildItemListSchema(
@@ -721,6 +728,12 @@ export function resolveRouteSeoHeadAndBody(
       homeDesc,
       publishedLocations
     );
+    const homeH1 =
+      !settings.hero_tagline ||
+      settings.hero_tagline === 'Find Your Perfect Cafe in Bengaluru.' ||
+      settings.hero_tagline === 'Find Your Perfect Workspace.'
+        ? 'Best Cafes in Bengaluru — Affordable Coffee, Tea & Wi-Fi Spaces'
+        : settings.hero_tagline;
     return {
       status: 200,
       title: homeTitle,
@@ -737,7 +750,7 @@ export function resolveRouteSeoHeadAndBody(
       ],
       ssrBodyHtml: buildSemanticSsrContainer({
         kicker: 'Bengaluru Cafe Discovery Platform',
-        h1: settings.hero_tagline || 'Discover Best Cafes in Bengaluru',
+        h1: homeH1,
         intro: homeDesc,
         links: popularLocalityLinks,
         places: publishedLocations.slice(0, 12),
@@ -1221,13 +1234,13 @@ export function injectSeoHeadAndBodyIntoHtml(
 ): string {
   let out = html;
 
-  out = out.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtmlText(seo.title)}</title>`);
+  out = out.replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${escapeHtmlText(seo.title)}</title>`);
 
   const upsertTag = (pattern: RegExp, replacement: string) => {
     if (pattern.test(out)) {
-      out = out.replace(pattern, replacement);
+      out = out.replace(pattern, () => replacement);
     } else {
-      out = out.replace('</head>', `    ${replacement}\n  </head>`);
+      out = out.replace('</head>', () => `    ${replacement}\n  </head>`);
     }
   };
 
@@ -1295,11 +1308,14 @@ export function injectSeoHeadAndBodyIntoHtml(
         return `    <script type="application/ld+json" data-cafedesk-seo="true">${jsonText}</script>`;
       })
       .join('\n');
-    out = out.replace('</head>', `${schemaTags}\n  </head>`);
+    out = out.replace('</head>', () => `${schemaTags}\n  </head>`);
   }
 
   if (seo.ssrBodyHtml) {
-    out = out.replace(/<div\s+id=["']root["']\s*>\s*<\/div>/i, `<div id="root">${seo.ssrBodyHtml}</div>`);
+    out = out.replace(
+      /<div\s+id=["']root["']\s*>\s*<\/div>/i,
+      () => `<div id="root">${seo.ssrBodyHtml}</div>`
+    );
   }
 
   return out;

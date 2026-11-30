@@ -7,7 +7,7 @@ import {
   filterCafesForSeoPage,
   matchesIntentKey,
   parseDynamicSeoPath,
-  resolveSeoPageByPath,
+  resolveSeoPageWithAlias,
 } from '../src/config/seoPages.ts';
 import {
   buildArticleSchema,
@@ -261,7 +261,8 @@ export async function loadWorkerSeoDataContext(params: {
   // Non-destructive upgrade of legacy pre-2.0 home SEO title if still stored in KV
   if (
     settings.seo_home_title === 'Cafe Desk – Find Your Perfect Cafe in Bengaluru' ||
-    settings.seo_home_title === 'CafeDesk – Find your desk, find your cafe in Bengaluru'
+    settings.seo_home_title === 'CafeDesk – Find your desk, find your cafe in Bengaluru' ||
+    settings.seo_home_title === 'CafeDesk – Discover Best Cafes in Bengaluru | Affordable Cafes Near You'
   ) {
     settings.seo_home_title = params.fallbackSettings.seo_home_title;
   }
@@ -269,7 +270,9 @@ export async function loadWorkerSeoDataContext(params: {
     settings.seo_home_description ===
       'Discover nearby Bengaluru cafes for coffee, tea, studying, casual meetings, and remote working.' ||
     settings.seo_home_description ===
-      'Verified work and study-friendly cafes in Bengaluru with real WiFi speeds, plug points, noise levels, and cost details.'
+      'Verified work and study-friendly cafes in Bengaluru with real WiFi speeds, plug points, noise levels, and cost details.' ||
+    settings.seo_home_description ===
+      'Discover cafes in Bengaluru with CafeDesk. Explore affordable cafes, coffee shops, tea spots, menus, laptop-friendly spaces, Wi-Fi facilities and nearby places.'
   ) {
     settings.seo_home_description = params.fallbackSettings.seo_home_description;
   }
@@ -371,9 +374,10 @@ export function resolveWorkerDynamicSeoPagePayload(
 ): ResolvedDynamicSeoPagePayload | null {
   const cleanPath = normalizeWorkerPath(rawPath);
   const override = ctx.overrides.find((o) => normalizeWorkerPath(o.path) === cleanPath);
-  const staticDef = resolveSeoPageByPath(cleanPath);
+  const staticEntry = resolveSeoPageWithAlias(cleanPath);
+  const staticDef = staticEntry?.def;
 
-  if (staticDef) {
+  if (staticEntry && staticDef) {
     const matched = filterCafesForSeoPage(ctx.locations, staticDef);
     const locObj =
       staticDef.group === 'locality'
@@ -404,14 +408,14 @@ export function resolveWorkerDynamicSeoPagePayload(
 
     return {
       found: true,
-      path: staticDef.path,
+      path: cleanPath,
       pageType: staticDef.group === 'locality' ? 'locality' : 'intent',
       slug: staticDef.slug,
-      kicker: staticDef.kicker,
-      title: override?.seo_title || staticDef.title,
-      metaDescription: override?.meta_description || staticDef.metaDescription,
-      canonicalPath: staticDef.path,
-      h1: override?.h1_override || staticDef.h1,
+      kicker: staticEntry.kicker,
+      title: override?.seo_title || staticEntry.title,
+      metaDescription: override?.meta_description || staticEntry.metaDescription,
+      canonicalPath: staticEntry.canonicalPath,
+      h1: override?.h1_override || staticEntry.h1,
       intro: override?.intro_copy || staticDef.intro,
       highlights: staticDef.highlights,
       faqs: override?.faqs && override.faqs.length > 0 ? override.faqs : staticDef.faqs,
@@ -419,7 +423,7 @@ export function resolveWorkerDynamicSeoPagePayload(
       robotsDirective,
       coverageNotice:
         matched.length === 0
-          ? `No verified venues are published under ${staticDef.h1} yet. Explore neighbouring Bengaluru localities below.`
+          ? `No verified venues are published under ${staticEntry.h1} yet. Explore neighbouring Bengaluru localities below.`
           : '',
       locality: locObj,
       nearbyLocalities,
@@ -821,7 +825,7 @@ export function resolveWorkerRouteSeoHtmlPayload(
     const links: Array<{ label: string; href: string }> = [
       { label: 'Explore All Bengaluru Cafes', href: '/discover' },
       { label: 'Cafes in Bengaluru', href: '/cafes-in-bengaluru' },
-      { label: 'Best Cafes in Bengaluru', href: '/best-cafes-in-bengaluru' },
+      { label: 'Best Cafes in Bangalore', href: '/best-cafes-in-bangalore' },
       { label: 'Affordable Cafes in Bengaluru', href: '/affordable-cafes-in-bengaluru' },
       { label: 'Budget Cafes in Bengaluru', href: '/budget-cafes-in-bengaluru' },
       { label: 'Coffee Shops in Bengaluru', href: '/coffee-shops-in-bengaluru' },
@@ -839,6 +843,8 @@ export function resolveWorkerRouteSeoHtmlPayload(
       { label: 'Cafes in Electronic City', href: '/cafes-in-electronic-city' },
       { label: 'Cafes in Rajajinagar', href: '/cafes-in-rajajinagar' },
       { label: 'Cafes in Yelahanka', href: '/cafes-in-yelahanka' },
+      { label: 'Cafes in Jalahalli', href: '/cafes-in-jalahalli' },
+      { label: 'Cafes in Peenya', href: '/cafes-in-peenya' },
       { label: 'Bengaluru Cafe Guides', href: '/guides' },
     ];
     return {
@@ -861,11 +867,11 @@ export function resolveWorkerRouteSeoHtmlPayload(
           !settings.hero_tagline ||
           settings.hero_tagline === 'Find Your Perfect Cafe in Bengaluru.' ||
           settings.hero_tagline === 'Find Your Perfect Workspace.'
-            ? 'Discover Best Cafes, Coffee & Tea Shops in Bengaluru'
+            ? 'Best Cafes in Bengaluru — Affordable Coffee, Tea & Wi-Fi Spaces'
             : settings.hero_tagline,
         intro: homeDesc,
         extraParagraphs: [
-          'CafeDesk helps students, freelancers, remote workers, and coffee lovers discover cafes across Bengaluru — from ₹50–₹200 neighbourhood chai corners and bakeries to Wi-Fi-verified specialty coffee shops with power sockets.',
+          'CafeDesk helps students, freelancers, remote workers, travellers, and coffee lovers discover cafes across Bengaluru and Bangalore — from affordable ₹50–₹200 neighbourhood chai corners, bakeries, and budget cafes near you to Wi-Fi-verified coffee shops with power charging sockets and laptop-friendly desks.',
         ],
         links,
         places: locations.slice(0, 16),

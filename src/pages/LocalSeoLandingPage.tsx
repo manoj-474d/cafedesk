@@ -18,7 +18,7 @@ import {
   LOCAL_SEO_PAGES,
   matchesIntentKey,
   parseDynamicSeoPath,
-  resolveSeoPageByPath,
+  resolveSeoPageWithAlias,
 } from '../config/seoPages';
 import { LOCAL_GUIDES } from '../config/guides';
 import { useAuth } from '../context/AuthContext';
@@ -40,7 +40,8 @@ export function LocalSeoLandingPage() {
   const { pathname } = useLocation();
   const cleanPath = useMemo(() => pathname.replace(/\/+$/, '') || '/', [pathname]);
 
-  const staticDef = useMemo(() => resolveSeoPageByPath(cleanPath), [cleanPath]);
+  const staticEntry = useMemo(() => resolveSeoPageWithAlias(cleanPath), [cleanPath]);
+  const staticDef = staticEntry?.def;
   const dynamicMatch = useMemo(() => parseDynamicSeoPath(cleanPath), [cleanPath]);
 
   const { locations, settings } = useCms();
@@ -138,25 +139,25 @@ export function LocalSeoLandingPage() {
 
   const pageTitle =
     apiPayload?.title ||
-    staticDef?.title ||
+    staticEntry?.title ||
     (dynamicMatch
       ? `${dynamicMatch.localitySlug.replace(/-/g, ' ')} Cafes – Bengaluru | ${settings.brand_name}`
       : `Page Not Found | ${settings.brand_name}`);
 
   const pageDescription =
     apiPayload?.metaDescription ||
-    staticDef?.metaDescription ||
+    staticEntry?.metaDescription ||
     'Explore Bengaluru cafes, coffee shops, tea counters, and bakeries on Cafe Desk.';
 
   const pageH1 =
     apiPayload?.h1 ||
-    staticDef?.h1 ||
+    staticEntry?.h1 ||
     (dynamicMatch
       ? `Cafes in ${dynamicMatch.localitySlug.replace(/-/g, ' ')}, Bengaluru`
       : 'Bengaluru Cafe Guide');
 
   const pageKicker =
-    apiPayload?.kicker || staticDef?.kicker || 'Bengaluru Neighbourhood Guide';
+    apiPayload?.kicker || staticEntry?.kicker || 'Bengaluru Neighbourhood Guide';
 
   const pageIntro =
     apiPayload?.intro ||
@@ -165,7 +166,7 @@ export function LocalSeoLandingPage() {
 
   const pageHighlights = apiPayload?.highlights || staticDef?.highlights || [];
   const pageFaqs = apiPayload?.faqs || staticDef?.faqs || [];
-  const canonicalPath = apiPayload?.canonicalPath || staticDef?.path || cleanPath;
+  const canonicalPath = apiPayload?.canonicalPath || staticEntry?.canonicalPath || cleanPath;
 
   const isIndexable = apiPayload
     ? apiPayload.isIndexable
