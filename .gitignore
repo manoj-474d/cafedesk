@@ -1,7 +1,7 @@
 node_modules/
-build/
-dist/
-coverage/
+/build/
+/dist/
+/coverage/
 .DS_Store
 *.log
 .env*
@@ -10,4 +10,5 @@ coverage/
 *.db-wal
 *.db-shm
 *.sqlite*
-data/
+/data/
+
