@@ -97,11 +97,13 @@ export function registerSeoRoutes(
   // 2. robots.txt & sitemap.xml
   app.get('/robots.txt', (req: Request, res: Response) => {
     const baseUrl = getBaseUrlForRequest(req);
+    res.setHeader('Cache-Control', 'public, max-age=300, must-revalidate');
     res.type('text/plain').send(generateRobotsTxt(baseUrl));
   });
 
   app.get('/sitemap.xml', (req: Request, res: Response) => {
     const baseUrl = getBaseUrlForRequest(req);
+    res.setHeader('Cache-Control', 'public, max-age=60, must-revalidate');
     res.type('application/xml').send(generateSitemapXml(baseUrl));
   });
 

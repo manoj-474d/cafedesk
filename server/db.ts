@@ -354,9 +354,9 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
     },
   ],
 
-  seo_home_title: 'CafeDesk – Best Cafes in Bengaluru | Affordable Cafes Near You',
+  seo_home_title: 'CafeDesk – Best Cafes, Study Places & Wi-Fi Cafes in Bengaluru',
   seo_home_description:
-    'Discover the best cafes in Bengaluru with CafeDesk. Find affordable cafes, coffee shops, budget-friendly places, Wi-Fi cafes, laptop-friendly spaces and great places to hang out near you.',
+    'Find affordable cafes, study places, laptop-friendly cafes and Wi-Fi cafes in Bengaluru. Explore cafe facilities, charging sockets, menus and nearby locations with CafeDesk.',
   seo_locations_title: 'Explore Bengaluru Cafes & Interactive Map | Cafe Desk',
   seo_locations_description:
     'Explore Bengaluru cafes by locality, live distance, budget (₹50–₹500+), tea & snacks, Wi-Fi, charging sockets, and official cafe websites.',
@@ -1654,6 +1654,11 @@ export function getDb(): DatabaseSync {
       DEFAULT_SITE_SETTINGS.seo_home_title,
     ],
     [
+      'seo_home_title',
+      'CafeDesk – Best Cafes in Bengaluru | Affordable Cafes Near You',
+      DEFAULT_SITE_SETTINGS.seo_home_title,
+    ],
+    [
       'seo_home_description',
       "Discover Bengaluru's Wi-Fi cafes across Indiranagar, Koramangala, HSR Layout, Whitefield, Jayanagar & more. Find your next coffee, workspace, or study spot.",
       DEFAULT_SITE_SETTINGS.seo_home_description,
@@ -1671,6 +1676,11 @@ export function getDb(): DatabaseSync {
     [
       'seo_home_description',
       'Discover cafes in Bengaluru with CafeDesk. Explore affordable cafes, coffee shops, tea spots, menus, laptop-friendly spaces, Wi-Fi facilities and nearby places.',
+      DEFAULT_SITE_SETTINGS.seo_home_description,
+    ],
+    [
+      'seo_home_description',
+      'Discover the best cafes in Bengaluru with CafeDesk. Find affordable cafes, coffee shops, budget-friendly places, Wi-Fi cafes, laptop-friendly spaces and great places to hang out near you.',
       DEFAULT_SITE_SETTINGS.seo_home_description,
     ],
     [
@@ -2101,6 +2111,7 @@ export function getDb(): DatabaseSync {
     ['/snacks-and-bakeries-in-bengaluru', '/bakeries-in-bengaluru'],
     ['/work-friendly-cafes-in-bengaluru', '/laptop-friendly-cafes-in-bengaluru'],
     ['/study-cafes-in-bengaluru', '/study-friendly-cafes-in-bengaluru'],
+    ['/wifi-cafes-in-bengaluru', '/cafes-with-wifi-in-bengaluru'],
     ['/cafes-with-charging-sockets-in-bengaluru', '/cafes-with-charging-points-in-bengaluru'],
     ['/locations', '/discover'],
   ];

@@ -920,8 +920,8 @@ export function HomePage() {
           settings.hero_subtitle.startsWith("Discover Bengaluru's cafes for affordable coffee") ||
           settings.hero_subtitle === 'Discover cafes to work, study, meet and relax.'
             ? menuPricingUnlocked
-              ? 'Find affordable cafes, coffee shops, tea spots, charging sockets, and laptop-friendly workspaces across Bengaluru & Bangalore.'
-              : 'Discover affordable cafes, coffee shops, tea stalls, bakeries, and laptop-friendly Wi-Fi workspaces across Bengaluru. Unlock item prices from ₹79/mo.'
+              ? 'Find affordable cafes, study places, coffee shops, tea spots, charging sockets, and laptop-friendly Wi-Fi workspaces across Bengaluru & Bangalore.'
+              : 'Discover affordable cafes, study places, coffee shops, tea stalls, bakeries, and laptop-friendly Wi-Fi workspaces across Bengaluru. Unlock item prices from ₹79/mo.'
             : settings.hero_subtitle;
 
         return (
@@ -937,6 +937,7 @@ export function HomePage() {
                   width={1600}
                   height={900}
                   loading="eager"
+                  fetchPriority="high"
                   decoding="async"
                   className="w-full h-full object-cover opacity-25"
                 />
@@ -1599,11 +1600,11 @@ export function HomePage() {
                       id="home-locations-heading"
                       className="font-serif-display text-3xl sm:text-4xl font-bold text-[#1c1613]"
                     >
-                      Best cafes, coffee shops &amp; tea spots by Bengaluru locality
+                      Best cafes, study places &amp; Wi-Fi spots by Bengaluru locality
                     </h2>
                     <p className="text-sm sm:text-base text-[#5c4e45]">
-                      Compare affordable cafes, budget coffee &amp; tea shops, bakeries, Wi-Fi
-                      cafes, and laptop-friendly spaces with charging sockets across Bangalore.
+                      Compare affordable cafes, budget coffee &amp; tea shops, study-friendly cafes,
+                      Wi-Fi cafes, and laptop-friendly spaces with charging sockets across Bangalore.
                     </p>
                   </div>
 
@@ -1865,9 +1866,7 @@ export function HomePage() {
                         Bengaluru Cafe Categories &amp; Budget Guides
                       </p>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
-                        {LOCAL_SEO_PAGES.filter((p) => p.group !== 'locality')
-                          .slice(0, 14)
-                          .map((p) => (
+                        {LOCAL_SEO_PAGES.filter((p) => p.group !== 'locality').map((p) => (
                             <Link
                               key={p.slug}
                               to={p.path}

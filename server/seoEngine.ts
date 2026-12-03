@@ -35,7 +35,7 @@ import {
   toAbsoluteSeoUrl,
 } from '../src/utils/seoSchemas.ts';
 import { sanitizeCafeForAccess, type ViewerAccessContext } from './accessControl.ts';
-import {
+import { DEFAULT_FREE_PERMISSIONS,
   getDb,
   getLocalityByIdOrSlugFromDb,
   getSeoOverrideByPathFromDb,
@@ -80,25 +80,22 @@ function escapeXml(str: string): string {
     .replace(/'/g, '&apos;');
 }
 
-const PUBLIC_GUEST_VIEWER: ViewerAccessContext = {
+const STRICT_PUBLIC_GUEST_VIEWER: ViewerAccessContext = {
   viewerState: 'guest',
   hasActiveSubscription: false,
   planId: 'free',
   planName: 'Free Explorer',
   subscription: null,
-  permissions: {
-    wifi_details: true,
-    power_sockets: true,
-    workspace_details: true,
-    food_menu: true,
-    menu_pricing: false,
-    amenities: true,
-    subscriber_benefits: false,
-    booking: false,
-    collections: false,
-    compare: false,
-  },
+  permissions: { ...DEFAULT_FREE_PERMISSIONS },
 };
+
+function stripInlineRupeeFromText(text: string): string {
+  return String(text || '')
+    .replace(/\s*\([^)]*(?:₹|Rs\.?)[^)]*\)/gi, '')
+    .replace(/\s*(?:from|under|at|approx\.?)?\s*₹\s*\d+(?:\s*[–-]\s*₹?\s*\d+)?/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
 
 function sortMergedPlaces(items: LocationItem[]): LocationItem[] {
   return [...items].sort((a, b) => {
@@ -262,7 +259,7 @@ function applySeoOverride(
 
 export function resolveDynamicSeoPagePayload(
   rawPathname: string,
-  viewer: ViewerAccessContext = PUBLIC_GUEST_VIEWER,
+  viewer: ViewerAccessContext = STRICT_PUBLIC_GUEST_VIEWER,
   settingsInput?: SiteSettings
 ): ResolvedDynamicSeoPagePayload | null {
   const settings = settingsInput || getSiteSettingsFromDb();
@@ -648,6 +645,10 @@ export function resolveRouteSeoHeadAndBody(
     settings.seo_og_image || '/src/assets/images/hero_cafedesk_interior_1794976059561.jpg'
   );
 
+  const publicGuestLocations = publishedLocations.map((loc) =>
+    sanitizeCafeForAccess(loc, STRICT_PUBLIC_GUEST_VIEWER, settings)
+  );
+
   // Admin / Auth / Account non-indexable portals
   if (
     cleanPath === '/login' ||
@@ -695,10 +696,10 @@ export function resolveRouteSeoHeadAndBody(
   if (cleanPath === '/') {
     const homeTitle =
       settings.seo_home_title ||
-      'CafeDesk – Best Cafes in Bengaluru | Affordable Cafes Near You';
+      'CafeDesk – Best Cafes, Study Places & Wi-Fi Cafes in Bengaluru';
     const homeDesc =
       settings.seo_home_description ||
-      'Discover the best cafes in Bengaluru with CafeDesk. Find affordable cafes, coffee shops, budget-friendly places, Wi-Fi cafes, laptop-friendly spaces and great places to hang out near you.';
+      'Find affordable cafes, study places, laptop-friendly cafes and Wi-Fi cafes in Bengaluru. Explore cafe facilities, charging sockets, menus and nearby locations with CafeDesk.';
     const popularLocalityLinks = [
       { label: 'Cafes in Bengaluru', href: '/cafes-in-bengaluru' },
       { label: 'Best Cafes in Bangalore', href: '/best-cafes-in-bangalore' },
@@ -708,6 +709,7 @@ export function resolveRouteSeoHeadAndBody(
       { label: 'Tea Shops in Bengaluru', href: '/tea-shops-in-bengaluru' },
       { label: 'Bakeries in Bengaluru', href: '/bakeries-in-bengaluru' },
       { label: 'Cafes with Wi-Fi in Bengaluru', href: '/cafes-with-wifi-in-bengaluru' },
+      { label: 'Study-Friendly Cafes in Bengaluru', href: '/study-friendly-cafes-in-bengaluru' },
       { label: 'Cafes with Charging Points in Bengaluru', href: '/cafes-with-charging-points-in-bengaluru' },
       { label: 'Laptop-Friendly Cafes in Bengaluru', href: '/laptop-friendly-cafes-in-bengaluru' },
       { label: 'Cafes in Koramangala', href: '/cafes-in-koramangala' },
@@ -726,13 +728,13 @@ export function resolveRouteSeoHeadAndBody(
       baseUrl,
       'Featured Bengaluru Cafes',
       homeDesc,
-      publishedLocations
+      publicGuestLocations
     );
     const homeH1 =
       !settings.hero_tagline ||
       settings.hero_tagline === 'Find Your Perfect Cafe in Bengaluru.' ||
       settings.hero_tagline === 'Find Your Perfect Workspace.'
-        ? 'Best Cafes in Bengaluru — Affordable Coffee, Tea & Wi-Fi Spaces'
+        ? 'Best Cafes in Bengaluru — Coffee, Tea & Wi-Fi Spaces.'
         : settings.hero_tagline;
     return {
       status: 200,
@@ -753,7 +755,7 @@ export function resolveRouteSeoHeadAndBody(
         h1: homeH1,
         intro: homeDesc,
         links: popularLocalityLinks,
-        places: publishedLocations.slice(0, 12),
+        places: publicGuestLocations.slice(0, 12),
       }),
     };
   }
@@ -787,7 +789,7 @@ export function resolveRouteSeoHeadAndBody(
       baseUrl,
       'Bengaluru Cafes & Workspaces',
       settings.seo_locations_description,
-      publishedLocations
+      publicGuestLocations
     );
     return {
       status: 200,
@@ -814,12 +816,14 @@ export function resolveRouteSeoHeadAndBody(
           { label: 'Affordable Cafes in Bengaluru', href: '/affordable-cafes-in-bengaluru' },
           { label: 'Coffee Shops in Bengaluru', href: '/coffee-shops-in-bengaluru' },
           { label: 'Tea Shops in Bengaluru', href: '/tea-shops-in-bengaluru' },
+          { label: 'Study Cafes in Bengaluru', href: '/study-friendly-cafes-in-bengaluru' },
+          { label: 'Cafes with Wi-Fi in Bengaluru', href: '/cafes-with-wifi-in-bengaluru' },
           { label: 'Laptop-Friendly Cafes', href: '/laptop-friendly-cafes-in-bengaluru' },
           { label: 'Cafes in Jalahalli', href: '/cafes-in-jalahalli' },
           { label: 'Cafes in Koramangala', href: '/cafes-in-koramangala' },
           { label: 'Cafes in Indiranagar', href: '/cafes-in-indiranagar' },
         ],
-        places: publishedLocations.slice(0, 18),
+        places: publicGuestLocations.slice(0, 18),
       }),
     };
   }
@@ -1045,7 +1049,7 @@ export function resolveRouteSeoHeadAndBody(
   }
 
   // SEO landing pages (static intent/locality OR dynamic /cafes-in-<loc> OR /<intent>-in-<loc>)
-  const resolvedSeoPage = resolveDynamicSeoPagePayload(cleanPath, PUBLIC_GUEST_VIEWER, settings);
+  const resolvedSeoPage = resolveDynamicSeoPagePayload(cleanPath, STRICT_PUBLIC_GUEST_VIEWER, settings);
   if (resolvedSeoPage) {
     const collectionSchema = buildCollectionPageSchema(
       baseUrl,
@@ -1090,7 +1094,8 @@ export function resolveRouteSeoHeadAndBody(
     };
   }
 
-  // Individual Cafe Detail (/cafe/:slug or legacy /locations/:slug) - auth-gated before revealing details
+  // Individual Cafe Detail (/cafe/:slug or legacy /locations/:slug)
+  // Public curated routes emit unique SEO metadata, CafeOrCoffeeShop JSON-LD, and non-sensitive preview + Mandatory Login gate (zero cloaking).
   const cafeMatch = cleanPath.match(/^\/(?:cafe|locations)\/([^/]+)$/);
   if (cafeMatch) {
     let decodedKey = cafeMatch[1];
@@ -1100,11 +1105,11 @@ export function resolveRouteSeoHeadAndBody(
       // keep raw
     }
     const isGooglePlace = decodedKey.startsWith('google:');
-    const cafe = isGooglePlace
+    const rawCafe = isGooglePlace
       ? undefined
       : publishedLocations.find((l) => l.slug === decodedKey || l.id === decodedKey);
 
-    if (!isGooglePlace && !cafe) {
+    if (!isGooglePlace && (!rawCafe || rawCafe.merged_into_id)) {
       return {
         status: 404,
         title: `Cafe Not Found – ${settings.brand_name}`,
@@ -1127,29 +1132,124 @@ export function resolveRouteSeoHeadAndBody(
       };
     }
 
-    const targetCafePath = `/cafe/${encodeURIComponent(cafe?.slug || cafe?.id || decodedKey)}`;
+    const targetCafePath = `/cafe/${encodeURIComponent(rawCafe?.slug || rawCafe?.id || decodedKey)}`;
     const loginNextPath = `/login?next=${encodeURIComponent(targetCafePath)}`;
+    const signupNextPath = `/signup?next=${encodeURIComponent(targetCafePath)}`;
+
+    if (isGooglePlace || !rawCafe) {
+      return {
+        status: 200,
+        title: `Login to Explore More! – ${settings.brand_name}`,
+        description:
+          'Create your free CafeDesk account to discover cafe details, facilities, prices, menus, and more.',
+        canonicalUrl: `${baseUrl}${targetCafePath}`,
+        ogType: 'website',
+        ogImage: defaultOgImage,
+        robots: 'noindex,nofollow',
+        googleSiteVerification: googleVerify,
+        schemas: [],
+        ssrBodyHtml: buildSemanticSsrContainer({
+          kicker: 'Member Access Required',
+          h1: 'Login to Explore More!',
+          intro:
+            'Create your free CafeDesk account to discover cafe details, facilities, prices, menus, and more.',
+          links: [
+            { label: 'Sign In to View Details', href: loginNextPath },
+            { label: 'Create Free Account', href: signupNextPath },
+            { label: 'Explore Bengaluru Cafes', href: '/discover' },
+            { label: 'Cafes in Bengaluru', href: '/cafes-in-bengaluru' },
+          ],
+        }),
+      };
+    }
+
+    const publicCafe = sanitizeCafeForAccess(rawCafe, STRICT_PUBLIC_GUEST_VIEWER, settings);
+    const cafeOverride = getSeoOverrideByPathFromDb(targetCafePath);
+    const publicVerdict = stripInlineRupeeFromText(
+      publicCafe.verdict ||
+        publicCafe.description ||
+        `${publicCafe.name} in ${publicCafe.area}, ${publicCafe.city || 'Bengaluru'}.`
+    );
+    const facilityHighlights: string[] = [];
+    if (publicCafe.wifi_available === 'yes') facilityHighlights.push('Wi-Fi available');
+    if (publicCafe.charging_sockets === 'yes') facilityHighlights.push('charging sockets');
+    if (publicCafe.laptop_friendly) facilityHighlights.push('laptop-friendly seating');
+    if (publicCafe.suitable_for_studying === 'yes') facilityHighlights.push('study-friendly ambience');
+
+    const defaultCafeDesc = [
+      publicVerdict,
+      facilityHighlights.length > 0 ? `Highlights: ${facilityHighlights.join(', ')}.` : null,
+      publicCafe.address ? `Address: ${publicCafe.address}.` : null,
+      'Sign in free on CafeDesk for full facilities, menus, pricing, and directions.',
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .slice(0, 300);
+
+    const cafeTitle =
+      cafeOverride?.seo_title ||
+      `${publicCafe.name} – ${publicCafe.area}, ${publicCafe.city || 'Bengaluru'} | ${settings.brand_name}`;
+    const cafeDesc = cafeOverride?.meta_description || defaultCafeDesc;
+    const cafeOgImg =
+      publicCafe.photos_approved && publicCafe.photos.length > 0
+        ? toAbsoluteSeoUrl(baseUrl, publicCafe.photos[0])
+        : defaultOgImage;
+    const areaSeoPath = getAreaSeoRoute(publicCafe.area);
+    const cafeRobots: 'index,follow' | 'noindex,follow' | 'noindex,nofollow' = !settings.seo_allow_indexing
+      ? 'noindex,nofollow'
+      : cafeOverride && (!cafeOverride.published || cafeOverride.robots_directive === 'noindex,nofollow')
+      ? 'noindex,nofollow'
+      : cafeOverride?.robots_directive === 'noindex,follow'
+      ? 'noindex,follow'
+      : 'index,follow';
+
+    const cafeSchema = buildCafeSchema(baseUrl, {
+      ...publicCafe,
+      verdict: publicVerdict,
+      description: stripInlineRupeeFromText(publicCafe.description || ''),
+    });
+    const breadcrumbSchema = buildBreadcrumbSchema(baseUrl, [
+      { name: 'Home', path: '/' },
+      { name: 'Discover Cafes', path: '/discover' },
+      ...(areaSeoPath ? [{ name: `${publicCafe.area} Cafes`, path: areaSeoPath }] : []),
+      { name: publicCafe.name, path: targetCafePath },
+    ]);
+
+    const introLines = [
+      publicVerdict,
+      publicCafe.address ? `Location: ${publicCafe.address}.` : null,
+      publicCafe.timings ? `Hours: ${publicCafe.timings}.` : null,
+      facilityHighlights.length > 0 ? `Verified features: ${facilityHighlights.join(' · ')}.` : null,
+      publicCafe.popular_items.length > 0
+        ? `Popular items: ${publicCafe.popular_items.slice(0, 6).join(', ')}.`
+        : null,
+      'Login to Explore More! Create your free CafeDesk account to discover cafe details, facilities, prices, menus, and more.',
+    ]
+      .filter(Boolean)
+      .join(' ');
 
     return {
       status: 200,
-      title: `Login to Explore More! – ${settings.brand_name}`,
-      description:
-        'Create your free CafeDesk account to discover cafe details, facilities, prices, menus, and more.',
+      title: cafeTitle,
+      description: cafeDesc,
       canonicalUrl: `${baseUrl}${targetCafePath}`,
-      ogType: 'website',
-      ogImage: defaultOgImage,
-      robots: 'noindex,nofollow',
+      ogType: 'place',
+      ogImage: cafeOgImg,
+      robots: cafeRobots,
       googleSiteVerification: googleVerify,
-      schemas: [],
+      schemas: [breadcrumbSchema, ...(cafeSchema ? [cafeSchema] : [])],
       ssrBodyHtml: buildSemanticSsrContainer({
-        kicker: 'Member Access Required',
-        h1: 'Login to Explore More!',
-        intro:
-          'Create your free CafeDesk account to discover cafe details, facilities, prices, menus, and more.',
+        kicker: `${publicCafe.category || 'Cafe'} · ${publicCafe.area}, ${publicCafe.city || 'Bengaluru'}`,
+        h1:
+          cafeOverride?.h1_override ||
+          `${publicCafe.name} — ${publicCafe.area}, ${publicCafe.city || 'Bengaluru'}`,
+        intro: cafeOverride?.intro_copy || introLines,
         links: [
-          { label: 'Sign In or Create Free Account', href: loginNextPath },
+          { label: 'Login to Explore More!', href: loginNextPath },
+          { label: 'Create Free Account', href: signupNextPath },
+          ...(areaSeoPath ? [{ label: `Cafes in ${publicCafe.area}`, href: areaSeoPath }] : []),
           { label: 'Explore Bengaluru Cafes', href: '/discover' },
-          { label: 'Cafes in Bengaluru', href: '/cafes-in-bengaluru' },
+          { label: 'Best Cafes in Bengaluru', href: '/best-cafes-in-bengaluru' },
         ],
       }),
     };
@@ -1362,7 +1462,7 @@ export function collectSitemapEntries(baseUrl: string): SitemapEntry[] {
 
   // Canonical city & static locality pages (must have >= 1 place)
   for (const page of LOCAL_SEO_PAGES) {
-    const resolved = resolveDynamicSeoPagePayload(page.path, PUBLIC_GUEST_VIEWER, settings);
+    const resolved = resolveDynamicSeoPagePayload(page.path, STRICT_PUBLIC_GUEST_VIEWER, settings);
     if (resolved && resolved.isIndexable) {
       pushEntry(page.path, 'weekly', page.group === 'category' ? '0.85' : '0.8');
     }
@@ -1375,7 +1475,7 @@ export function collectSitemapEntries(baseUrl: string): SitemapEntry[] {
       locality,
       curatedLocations,
       hydratedRefs,
-      PUBLIC_GUEST_VIEWER,
+      STRICT_PUBLIC_GUEST_VIEWER,
       settings
     );
     if (matched.places.length >= 1) {
@@ -1394,7 +1494,17 @@ export function collectSitemapEntries(baseUrl: string): SitemapEntry[] {
     pushEntry(`/guides/${encodeURIComponent(guide.slug)}`, 'monthly', '0.75', guide.updatedDate);
   }
 
-  // Individual cafe detail pages require sign-in and emit noindex, so keep them out of sitemap.xml
+  // Published curated cafe landing pages (/cafe/:slug) synced automatically from SQLite cafe records
+  for (const cafe of curatedLocations) {
+    if (!cafe.published || cafe.merged_into_id) continue;
+    const cafeSlug = cafe.slug || cafe.id;
+    if (!cafeSlug) continue;
+    const updatedDate =
+      cafe.updated_at && Number.isFinite(cafe.updated_at) && cafe.updated_at > 0
+        ? new Date(cafe.updated_at).toISOString().slice(0, 10)
+        : todayIso;
+    pushEntry(`/cafe/${encodeURIComponent(cafeSlug)}`, 'weekly', '0.75', updatedDate);
+  }
 
   // Public shared user collections
   const collectionRows = getDb()
@@ -1503,7 +1613,7 @@ export function runTechnicalSeoAudit(baseUrl: string): SeoAuditReport {
 
   // Audit city & static SEO pages + internal relatedSlugs
   for (const p of LOCAL_SEO_PAGES) {
-    const resolved = resolveDynamicSeoPagePayload(p.path, PUBLIC_GUEST_VIEWER, settings);
+    const resolved = resolveDynamicSeoPagePayload(p.path, STRICT_PUBLIC_GUEST_VIEWER, settings);
     if (resolved) {
       trackMeta(p.path, resolved.title, resolved.metaDescription);
       if (!resolved.isIndexable) {
@@ -1566,7 +1676,7 @@ export function runTechnicalSeoAudit(baseUrl: string): SeoAuditReport {
       loc,
       curatedLocations,
       hydratedRefs,
-      PUBLIC_GUEST_VIEWER,
+      STRICT_PUBLIC_GUEST_VIEWER,
       settings
     );
     const locPath = `/cafes-in-${loc.slug}`;

@@ -570,9 +570,9 @@ export function buildWorkerFallbackSettings(): SiteSettings {
     contact_hours: 'Mon – Sun · 9:00 AM to 8:00 PM IST',
     contact_map_url: 'https://maps.google.com/?q=Bengaluru',
     editorial_gallery: [],
-    seo_home_title: 'CafeDesk – Best Cafes in Bengaluru | Affordable Cafes Near You',
+    seo_home_title: 'CafeDesk – Best Cafes, Study Places & Wi-Fi Cafes in Bengaluru',
     seo_home_description:
-      'Discover the best cafes in Bengaluru with CafeDesk. Find affordable cafes, coffee shops, budget-friendly places, Wi-Fi cafes, laptop-friendly spaces and great places to hang out near you.',
+      'Find affordable cafes, study places, laptop-friendly cafes and Wi-Fi cafes in Bengaluru. Explore cafe facilities, charging sockets, menus and nearby locations with CafeDesk.',
     seo_locations_title: 'Discover Best Cafes in Bengaluru – Directory & Map | Cafe Desk',
     seo_locations_description:
       'Browse verified Bengaluru cafes, coffee shops, tea counters, and bakeries by neighbourhood, budget (₹50–₹500+), Wi-Fi availability, and live distance.',
@@ -806,7 +806,8 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
     if (
       mergedSettings.seo_home_title === 'Cafe Desk – Find Your Perfect Cafe in Bengaluru' ||
       mergedSettings.seo_home_title === 'CafeDesk – Find your desk, find your cafe in Bengaluru' ||
-      mergedSettings.seo_home_title === 'CafeDesk – Discover Best Cafes in Bengaluru | Affordable Cafes Near You'
+      mergedSettings.seo_home_title === 'CafeDesk – Discover Best Cafes in Bengaluru | Affordable Cafes Near You' ||
+      mergedSettings.seo_home_title === 'CafeDesk – Best Cafes in Bengaluru | Affordable Cafes Near You'
     ) {
       mergedSettings.seo_home_title = defaultSettings.seo_home_title;
     }
@@ -816,7 +817,9 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
       mergedSettings.seo_home_description ===
         'Verified work and study-friendly cafes in Bengaluru with real WiFi speeds, plug points, noise levels, and cost details.' ||
       mergedSettings.seo_home_description ===
-        'Discover cafes in Bengaluru with CafeDesk. Explore affordable cafes, coffee shops, tea spots, menus, laptop-friendly spaces, Wi-Fi facilities and nearby places.'
+        'Discover cafes in Bengaluru with CafeDesk. Explore affordable cafes, coffee shops, tea spots, menus, laptop-friendly spaces, Wi-Fi facilities and nearby places.' ||
+      mergedSettings.seo_home_description ===
+        'Discover the best cafes in Bengaluru with CafeDesk. Find affordable cafes, coffee shops, budget-friendly places, Wi-Fi cafes, laptop-friendly spaces and great places to hang out near you.'
     ) {
       mergedSettings.seo_home_description = defaultSettings.seo_home_description;
     }

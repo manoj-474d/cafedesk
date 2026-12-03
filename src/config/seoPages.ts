@@ -1623,6 +1623,46 @@ const BANGALORE_SEO_ALIASES: Record<
     h1: 'Best Bakeries & Evening Snack Cafes in Bangalore',
     kicker: 'Bangalore Bakeries & Snacks',
   },
+  '/study-friendly-cafes-in-bangalore': {
+    targetSlug: 'study-friendly-cafes-in-bengaluru',
+    title: 'Study-Friendly Cafes & Study Places in Bangalore | CafeDesk',
+    metaDescription:
+      'Find quiet study-friendly cafes and study places in Bangalore with calm acoustics, charging sockets, comfortable seating & Wi-Fi across Koramangala, Indiranagar & Jayanagar.',
+    h1: 'Best Study Cafes & Quiet Study Places in Bangalore',
+    kicker: 'Bangalore Study Places',
+  },
+  '/study-cafes-in-bangalore': {
+    targetSlug: 'study-friendly-cafes-in-bengaluru',
+    title: 'Study Cafes in Bangalore – Quiet Places & Wi-Fi | CafeDesk',
+    metaDescription:
+      'Explore quiet study cafes in Bangalore with calm seating, Wi-Fi and charging sockets for students, exam prep and reading.',
+    h1: 'Best Study Cafes & Quiet Reading Spots in Bangalore',
+    kicker: 'Bangalore Study Cafes',
+  },
+  '/study-cafes-in-bengaluru': {
+    targetSlug: 'study-friendly-cafes-in-bengaluru',
+    title: 'Study Cafes in Bengaluru – Quiet Places & Wi-Fi | CafeDesk',
+    metaDescription:
+      'Find quiet study cafes in Bengaluru with calm seating, Wi-Fi and charging sockets for students, exam prep and reading.',
+    h1: 'Best Study Cafes & Quiet Study Places in Bengaluru',
+    kicker: 'Bengaluru Study Cafes',
+  },
+  '/wifi-cafes-in-bangalore': {
+    targetSlug: 'cafes-with-wifi-in-bengaluru',
+    title: 'Wi-Fi Cafes in Bangalore – Laptop & Work Friendly | CafeDesk',
+    metaDescription:
+      'Find verified Wi-Fi cafes in Bangalore with charging sockets and laptop-friendly desks across Koramangala, Indiranagar, HSR Layout & Whitefield.',
+    h1: 'Best Wi-Fi Cafes in Bangalore for Laptops & Work',
+    kicker: 'Bangalore Wi-Fi Cafes',
+  },
+  '/wifi-cafes-in-bengaluru': {
+    targetSlug: 'cafes-with-wifi-in-bengaluru',
+    title: 'Wi-Fi Cafes in Bengaluru – Laptop & Work Friendly | CafeDesk',
+    metaDescription:
+      'Discover verified Wi-Fi cafes in Bengaluru with charging sockets and laptop-friendly desks across Koramangala, Indiranagar, HSR Layout & Whitefield.',
+    h1: 'Best Wi-Fi Cafes in Bengaluru for Laptops & Work',
+    kicker: 'Bengaluru Wi-Fi Cafes',
+  },
 };
 
 export function resolveSeoPageByPath(pathname: string): SeoLandingPageDef | undefined {

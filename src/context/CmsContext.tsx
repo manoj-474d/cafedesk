@@ -97,9 +97,9 @@ const FALLBACK_SETTINGS: SiteSettings = {
       caption: 'All-day sourdough plates & iced pour-overs',
     },
   ],
-  seo_home_title: 'CafeDesk – Best Cafes in Bengaluru | Affordable Cafes Near You',
+  seo_home_title: 'CafeDesk – Best Cafes, Study Places & Wi-Fi Cafes in Bengaluru',
   seo_home_description:
-    'Discover the best cafes in Bengaluru with CafeDesk. Find affordable cafes, coffee shops, budget-friendly places, Wi-Fi cafes, laptop-friendly spaces and great places to hang out near you.',
+    'Find affordable cafes, study places, laptop-friendly cafes and Wi-Fi cafes in Bengaluru. Explore cafe facilities, charging sockets, menus and nearby locations with CafeDesk.',
   seo_locations_title: 'Explore Bengaluru Cafes & Interactive Map | Cafe Desk',
   seo_locations_description:
     'Find cafes near you across Indiranagar, Koramangala, Jayanagar, Banashankari, Malleshwaram, Yelahanka & more. Filter by budget, food, Wi-Fi, sockets, and quietness.',

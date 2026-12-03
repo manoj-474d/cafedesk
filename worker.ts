@@ -924,7 +924,7 @@ export default {
       if (pathname === '/sitemap.xml') {
         const headers = new Headers({
           'Content-Type': 'application/xml; charset=utf-8',
-          'Cache-Control': 'public, max-age=3600',
+          'Cache-Control': 'public, max-age=60, must-revalidate',
         });
         applySecurityHeaders(headers, isHttps);
         return new Response(generateWorkerSitemapXml(canonicalBase, seoCtx), {

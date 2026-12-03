@@ -62,9 +62,11 @@ export function ResilientPhoto({
     );
   }
 
+  const isVisible = priority || loaded;
+
   return (
     <div className={`relative overflow-hidden bg-[#f3ede3] ${className}`}>
-      {!loaded && <div className="absolute inset-0 bg-[#efe7da] animate-pulse" aria-hidden="true" />}
+      {!isVisible && <div className="absolute inset-0 bg-[#efe7da] animate-pulse" aria-hidden="true" />}
       <img
         src={activeSrc}
         alt={alt}
@@ -72,10 +74,15 @@ export function ResilientPhoto({
         height={height}
         referrerPolicy="no-referrer"
         loading={priority ? 'eager' : 'lazy'}
+        fetchPriority={priority ? 'high' : undefined}
         decoding={priority ? 'sync' : 'async'}
         onLoad={() => setLoaded(true)}
         onError={handleError}
-        className={`${imgClassName} transition-opacity duration-300 ${loaded ? 'opacity-100' : 'opacity-0'}`}
+        className={
+          priority
+            ? imgClassName
+            : `${imgClassName} transition-opacity duration-300 ${loaded ? 'opacity-100' : 'opacity-0'}`
+        }
       />
     </div>
   );

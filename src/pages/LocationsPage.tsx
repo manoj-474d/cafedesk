@@ -1777,11 +1777,11 @@ export function LocationsPage() {
             <span>Bengaluru Cafe Discovery</span>
           </div>
           <h1 className="font-serif-display text-3xl sm:text-4xl font-bold text-[#1c1613]">
-            Find cafes in Bengaluru
+            Find the best cafes, study places &amp; Wi-Fi spots in Bengaluru
           </h1>
           <p className="text-xs sm:text-base text-[#5c4e45]">
-            Compare neighbourhood coffee spots, Wi-Fi workspaces, live distance, charging sockets,
-            and official menus.
+            Compare affordable cafes near you, laptop-friendly workspaces, Wi-Fi cafes, charging
+            sockets, live distance, and official menus across Bangalore.
           </p>
         </div>
 

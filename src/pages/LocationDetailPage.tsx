@@ -125,7 +125,7 @@ export function LocationDetailPage() {
     [isGoogleRoute, lookupKey]
   );
 
-  const { locations, settings, isFeatureEnabled } = useCms();
+  const { locations, settings, isFeatureEnabled, loading: cmsLoading } = useCms();
   const {
     loading: authLoading,
     authenticated,
@@ -621,61 +621,100 @@ export function LocationDetailPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [lightboxOpen, approvedPhotosList.length]);
 
-  const metaDescription = location
+  const publicVerdict = location
+    ? stripInlineRupeePrice(
+        location.verdict ||
+          location.description ||
+          `${location.name} in ${location.area}, ${location.city || 'Bengaluru'}.`
+      )
+    : '';
+  const publicFacilitySummary = location
     ? [
-        location.verdict || location.claims[0] || `${location.name} in ${location.area}`,
-        location.wifi_mbps !== null
-          ? `Wi-Fi ${location.wifi_mbps} Mbps`
-          : location.wifi_available === 'yes'
-          ? 'Wi-Fi available'
-          : 'Wi-Fi unverified',
-        location.access?.unlockedSections?.menu_pricing && location.avg_cost_per_person !== null
-          ? `Avg ₹${location.avg_cost_per_person}`
-          : null,
-      ]
-        .filter(Boolean)
-        .join(' · ')
+        location.wifi_available === 'yes' ? 'Wi-Fi available' : null,
+        location.charging_sockets === 'yes' ? 'charging sockets' : null,
+        location.laptop_friendly ? 'laptop-friendly seating' : null,
+        location.suitable_for_studying === 'yes' ? 'study-friendly ambience' : null,
+      ].filter((x): x is string => Boolean(x))
+    : [];
+
+  const metaDescription = location
+    ? authenticated
+      ? [
+          location.verdict || location.claims[0] || `${location.name} in ${location.area}`,
+          location.wifi_mbps !== null
+            ? `Wi-Fi ${location.wifi_mbps} Mbps`
+            : location.wifi_available === 'yes'
+            ? 'Wi-Fi available'
+            : 'Wi-Fi unverified',
+          location.access?.unlockedSections?.menu_pricing && location.avg_cost_per_person !== null
+            ? `Avg ₹${location.avg_cost_per_person}`
+            : null,
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : [
+          publicVerdict,
+          publicFacilitySummary.length > 0
+            ? `Highlights: ${publicFacilitySummary.join(', ')}.`
+            : null,
+          location.address ? `Address: ${location.address}.` : null,
+          'Sign in free on CafeDesk for full facilities, menus, pricing, and directions.',
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .slice(0, 300)
     : 'Explore work and study cafes in Bengaluru.';
 
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://cafedesk.space';
   const isCuratedCanonical = Boolean(location && !location.isLiveGooglePlace);
-  const canonicalCafePath = isCuratedCanonical && location
-    ? `/cafe/${encodeURIComponent(location.slug || location.id)}`
-    : undefined;
+  const canonicalCafePath =
+    isCuratedCanonical && location
+      ? `/cafe/${encodeURIComponent(location.slug || location.id)}`
+      : undefined;
   const areaSeoPath = location ? getAreaSeoRoute(location.area) : null;
+  const allowCafeIndexing = Boolean(settings.seo_allow_indexing && isCuratedCanonical);
 
   useDocumentMeta(
-    !authenticated
+    location
+      ? `${location.name} – ${location.area}, ${location.city || 'Bengaluru'} | ${settings.brand_name}`
+      : isGoogleRoute && !authenticated
       ? `Login to Explore More – ${settings.brand_name}`
-      : location
-      ? `${location.name} – ${location.area}, Bengaluru | ${settings.brand_name}`
       : isGoogleRoute && loadingGooglePlace
       ? `Loading Cafe Details – ${settings.brand_name}`
       : `Location Not Found – ${settings.brand_name}`,
-    !authenticated
+    !location && isGoogleRoute && !authenticated
       ? 'Create your free CafeDesk account to discover cafe details, facilities, prices, menus, and more.'
       : metaDescription,
     {
-      canonicalPath: authenticated ? canonicalCafePath : undefined,
-      ogType: authenticated && location ? 'place' : 'website',
+      canonicalPath: canonicalCafePath,
+      ogType: location && isCuratedCanonical ? 'place' : 'website',
       ogImage:
-        authenticated && location && location.photos_approved && location.photos.length > 0
+        location && location.photos_approved && location.photos.length > 0
           ? location.photos[0]
           : settings.seo_og_image,
-      allowIndexing: false,
+      allowIndexing: allowCafeIndexing,
+      robots: allowCafeIndexing ? 'index,follow' : 'noindex,nofollow',
       googleSiteVerification: settings.google_site_verification,
       schemas:
-        authenticated && isCuratedCanonical && location && canonicalCafePath
+        isCuratedCanonical && location && canonicalCafePath
           ? [
               buildBreadcrumbSchema(origin, [
                 { name: 'Home', path: '/' },
                 { name: 'Discover Cafes', path: '/discover' },
-                ...(areaSeoPath
-                  ? [{ name: `${location.area} Cafes`, path: areaSeoPath }]
-                  : []),
+                ...(areaSeoPath ? [{ name: `${location.area} Cafes`, path: areaSeoPath }] : []),
                 { name: location.name, path: canonicalCafePath },
               ]),
-              buildCafeSchema(origin, location),
+              buildCafeSchema(
+                origin,
+                location.access?.unlockedSections?.menu_pricing
+                  ? location
+                  : {
+                      ...location,
+                      verdict: publicVerdict,
+                      description: stripInlineRupeePrice(location.description || ''),
+                      price_range: '',
+                    }
+              ),
             ]
           : [],
     }
@@ -690,6 +729,290 @@ export function LocationDetailPage() {
     });
   }, [authenticated, location?.id]);
 
+  if (!isGoogleRoute && cmsLoading && !location) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-24 text-center space-y-4">
+        <Loader2 className="w-8 h-8 animate-spin text-[#b45309] mx-auto" aria-hidden="true" />
+        <h1 className="font-serif-display text-2xl sm:text-3xl font-bold text-[#1c1613]">
+          Loading cafe guide...
+        </h1>
+      </div>
+    );
+  }
+
+  if (!authenticated) {
+    if (isGoogleRoute) {
+      const returnUrl = `${routeLocation.pathname}${routeLocation.search}`;
+      return <Navigate to={`/login?next=${encodeURIComponent(returnUrl)}`} replace />;
+    }
+
+    if (!location) {
+      return (
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 py-20 text-center space-y-4">
+          <div className="bg-white rounded-2xl border border-[#e6ddd0] p-8 space-y-4">
+            <h1 className="font-serif-display text-3xl font-bold text-[#1c1613]">Cafe not found</h1>
+            <p className="text-sm text-[#5c4e45]">
+              This cafe listing may have been moved or unpublished.
+            </p>
+            <Link
+              to="/discover"
+              className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#b45309] hover:bg-[#92400e] text-white text-sm font-semibold transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+              <span>Explore all Bengaluru cafes</span>
+            </Link>
+          </div>
+        </div>
+      );
+    }
+
+    const nextTarget = canonicalCafePath || routeLocation.pathname;
+    const loginHref = `/login?next=${encodeURIComponent(nextTarget)}`;
+    const signupHref = `/signup?next=${encodeURIComponent(nextTarget)}`;
+    const guestApprovedPhotos = location.photos_approved ? location.photos : [];
+    const guestPopularItems = (location.popular_items || [])
+      .map((item) => stripInlineRupeePrice(item))
+      .filter(Boolean)
+      .slice(0, 6);
+
+    return (
+      <article className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">
+        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs text-[#5c4e45]">
+          <Link to="/" className="hover:text-[#b45309] transition-colors">
+            Home
+          </Link>
+          <span aria-hidden="true">/</span>
+          <Link to="/discover" className="hover:text-[#b45309] transition-colors">
+            Discover Cafes
+          </Link>
+          {areaSeoPath && (
+            <>
+              <span aria-hidden="true">/</span>
+              <Link to={areaSeoPath} className="hover:text-[#b45309] transition-colors">
+                Cafes in {location.area}
+              </Link>
+            </>
+          )}
+          <span aria-hidden="true">/</span>
+          <span className="font-semibold text-[#1c1613]">{location.name}</span>
+        </nav>
+
+        <div className="bg-white rounded-3xl border border-[#e6ddd0] overflow-hidden shadow-xs">
+          {guestApprovedPhotos.length > 0 && (
+            <div className="aspect-[16/7] w-full bg-[#f3ede3] overflow-hidden">
+              <ResilientPhoto
+                src={guestApprovedPhotos[0]}
+                alt={`${location.name} in ${location.area}, ${location.city || 'Bengaluru'}`}
+                width={1200}
+                height={525}
+                priority
+                className="w-full h-full"
+                imgClassName="w-full h-full object-cover"
+              />
+            </div>
+          )}
+
+          <div className="p-6 sm:p-8 space-y-5">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="px-2.5 py-1 rounded-lg bg-[#fef3c7] text-[#92400e] font-semibold">
+                {location.category || 'Cafe'}
+              </span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#faf7f2] border border-[#e6ddd0] text-[#5c4e45] font-medium">
+                <MapPin className="w-3.5 h-3.5 text-[#b45309]" aria-hidden="true" />
+                <span>
+                  {location.area}, {location.city || 'Bengaluru'}
+                </span>
+              </span>
+              {location.verified && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#ecfdf5] text-[#1b4d3e] font-semibold">
+                  <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Curated Listing</span>
+                </span>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <h1 className="font-serif-display text-3xl sm:text-4xl font-bold text-[#1c1613] leading-tight">
+                {location.name} — {location.area}, {location.city || 'Bengaluru'}
+              </h1>
+              {publicVerdict && (
+                <p className="text-sm sm:text-base text-[#5c4e45] leading-relaxed max-w-3xl">
+                  {publicVerdict}
+                </p>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[#e6ddd0] text-sm">
+              {location.address && (
+                <div className="flex items-start gap-2.5">
+                  <MapPin className="w-4 h-4 text-[#b45309] shrink-0 mt-0.5" aria-hidden="true" />
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[#5c4e45]">
+                      Address
+                    </p>
+                    <p className="text-[#1c1613]">{location.address}</p>
+                  </div>
+                </div>
+              )}
+              {location.timings && (
+                <div className="flex items-start gap-2.5">
+                  <Clock className="w-4 h-4 text-[#1b4d3e] shrink-0 mt-0.5" aria-hidden="true" />
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[#5c4e45]">
+                      Opening Hours
+                    </p>
+                    <p className="text-[#1c1613]">{location.timings}</p>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {(publicFacilitySummary.length > 0 || guestPopularItems.length > 0) && (
+              <div className="space-y-3 pt-2 border-t border-[#e6ddd0]">
+                {publicFacilitySummary.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {location.wifi_available === 'yes' && (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#ecfdf5] border border-[#a7f3d0] text-xs font-semibold text-[#1b4d3e]">
+                        <Wifi className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Wi-Fi Available</span>
+                      </span>
+                    )}
+                    {location.charging_sockets === 'yes' && (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#faf7f2] border border-[#e6ddd0] text-xs font-semibold text-[#1c1613]">
+                        <Plug className="w-3.5 h-3.5 text-[#b45309]" aria-hidden="true" />
+                        <span>Charging Sockets</span>
+                      </span>
+                    )}
+                    {location.laptop_friendly && (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#faf7f2] border border-[#e6ddd0] text-xs font-semibold text-[#1c1613]">
+                        <Laptop className="w-3.5 h-3.5 text-[#b45309]" aria-hidden="true" />
+                        <span>Laptop-Friendly</span>
+                      </span>
+                    )}
+                    {location.suitable_for_studying === 'yes' && (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#faf7f2] border border-[#e6ddd0] text-xs font-semibold text-[#1c1613]">
+                        <GraduationCap className="w-3.5 h-3.5 text-[#1b4d3e]" aria-hidden="true" />
+                        <span>Study-Friendly</span>
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {guestPopularItems.length > 0 && (
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[#5c4e45] mb-1.5">
+                      Popular Menu Highlights
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {guestPopularItems.map((item) => (
+                        <span
+                          key={item}
+                          className="px-2.5 py-1 rounded-lg bg-[#faf7f2] border border-[#e6ddd0] text-xs font-medium text-[#1c1613]"
+                        >
+                          {item}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Mandatory Login Gate */}
+        <section
+          aria-labelledby="mandatory-login-gate-heading"
+          className="rounded-3xl bg-[#1c1613] text-[#faf7f2] p-6 sm:p-10 space-y-5 shadow-lg"
+        >
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-white/10 text-[#f59e0b] text-xs font-semibold uppercase tracking-wider">
+            <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Free Member Access Required</span>
+          </div>
+
+          <div className="space-y-2 max-w-2xl">
+            <h2
+              id="mandatory-login-gate-heading"
+              className="font-serif-display text-2xl sm:text-3xl font-bold text-white"
+            >
+              Login to Explore More!
+            </h2>
+            <p className="text-sm sm:text-base text-[#d6cbba] leading-relaxed">
+              Create your free CafeDesk account to discover cafe details, facilities, prices,
+              menus, and more for {location.name}.
+            </p>
+          </div>
+
+          <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs sm:text-sm text-[#e6ddd0]">
+            <li className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-[#f59e0b] shrink-0" aria-hidden="true" />
+              <span>Full coffee, tea, snack &amp; food menu insights</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-[#f59e0b] shrink-0" aria-hidden="true" />
+              <span>Workspace seating, Wi-Fi speed &amp; socket breakdowns</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-[#f59e0b] shrink-0" aria-hidden="true" />
+              <span>Google Maps navigation, official links &amp; timings</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-[#f59e0b] shrink-0" aria-hidden="true" />
+              <span>Community reviews, bookmarks &amp; study collections</span>
+            </li>
+          </ul>
+
+          <div className="flex flex-wrap items-center gap-3 pt-2">
+            <Link
+              to={loginHref}
+              className="inline-flex items-center justify-center min-h-[44px] px-6 py-2.5 rounded-xl bg-[#b45309] hover:bg-[#92400e] text-white text-sm font-semibold transition-colors"
+            >
+              Sign In to View Full Details
+            </Link>
+            <Link
+              to={signupHref}
+              className="inline-flex items-center justify-center min-h-[44px] px-6 py-2.5 rounded-xl bg-white hover:bg-[#faf7f2] text-[#1c1613] text-sm font-semibold transition-colors"
+            >
+              Create Free Account
+            </Link>
+          </div>
+        </section>
+
+        <nav
+          aria-label="Explore related Bengaluru cafes"
+          className="flex flex-wrap items-center gap-2 pt-2 text-xs"
+        >
+          {areaSeoPath && (
+            <Link
+              to={areaSeoPath}
+              className="px-3.5 py-2 rounded-xl bg-white border border-[#e6ddd0] hover:border-[#b45309] font-semibold text-[#1c1613]"
+            >
+              More Cafes in {location.area}
+            </Link>
+          )}
+          <Link
+            to="/cafes-in-bengaluru"
+            className="px-3.5 py-2 rounded-xl bg-white border border-[#e6ddd0] hover:border-[#b45309] font-semibold text-[#1c1613]"
+          >
+            Cafes in Bengaluru
+          </Link>
+          <Link
+            to="/study-friendly-cafes-in-bengaluru"
+            className="px-3.5 py-2 rounded-xl bg-white border border-[#e6ddd0] hover:border-[#b45309] font-semibold text-[#1c1613]"
+          >
+            Study Cafes in Bengaluru
+          </Link>
+          <Link
+            to="/cafes-with-wifi-in-bengaluru"
+            className="px-3.5 py-2 rounded-xl bg-white border border-[#e6ddd0] hover:border-[#b45309] font-semibold text-[#1c1613]"
+          >
+            Wi-Fi Cafes in Bengaluru
+          </Link>
+        </nav>
+      </article>
+    );
+  }
+
   if (authLoading) {
     return (
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-24 text-center space-y-4">
@@ -699,11 +1022,6 @@ export function LocationDetailPage() {
         </h1>
       </div>
     );
-  }
-
-  if (!authenticated) {
-    const returnUrl = `${routeLocation.pathname}${routeLocation.search}`;
-    return <Navigate to={`/login?next=${encodeURIComponent(returnUrl)}`} replace />;
   }
 
   if (!isGoogleRoute && serverLoading && !location) {
@@ -4197,6 +4515,9 @@ export function LocationDetailPage() {
                       <img
                         src={contribPhotoDataUrl}
                         alt="Selected cafe upload preview"
+                        width={400}
+                        height={160}
+                        decoding="async"
                         className="mt-2 w-full h-40 object-cover rounded-xl border border-[#e6ddd0]"
                       />
                     )}
