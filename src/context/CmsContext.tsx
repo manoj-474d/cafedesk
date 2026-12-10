@@ -16,7 +16,7 @@ import {
   SITE_CONFIG,
 } from '../config/constants';
 import { initAnalyticsIfConfigured } from '../utils/analytics';
-import { getUserSessionHeaders, resolveApiUrl } from './AuthContext';
+import { fetchWithTimeout, getUserSessionHeaders, resolveApiUrl } from './AuthContext';
 
 const FALLBACK_SETTINGS: SiteSettings = {
   brand_name: 'Cafe Desk',
@@ -268,10 +268,14 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
 
   const refreshCms = useCallback(async () => {
     try {
-      const res = await fetch(resolveApiUrl('/api/public/bootstrap'), {
-        credentials: 'include',
-        headers: getUserSessionHeaders(),
-      });
+      const res = await fetchWithTimeout(
+        resolveApiUrl('/api/public/bootstrap'),
+        {
+          credentials: 'include',
+          headers: getUserSessionHeaders(),
+        },
+        5500
+      );
       const ct = res.headers.get('content-type') || '';
       if (!res.ok || !ct.includes('application/json')) return;
       const data = (await res.json()) as PublicBootstrapResponse;

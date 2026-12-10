@@ -22,7 +22,12 @@ import {
   Wifi,
   X,
 } from 'lucide-react';
-import { BENGALURU_AREAS, BENGALURU_CENTER, BENGALURU_REGIONS } from '../config/constants';
+import {
+  BENGALURU_AREAS,
+  BENGALURU_CENTER,
+  BENGALURU_REGIONS,
+  GOOGLE_MAPS_API_KEY,
+} from '../config/constants';
 import { useAuth } from '../context/AuthContext';
 import type { LocationItem } from '../types/cms';
 import {
@@ -35,7 +40,6 @@ import {
   formatDistanceKm,
   getCafeDetailRoute,
 } from '../utils/cafeHelpers';
-import { GOOGLE_MAPS_API_KEY } from '../App';
 
 export interface MapMarkerItem {
   id: string;

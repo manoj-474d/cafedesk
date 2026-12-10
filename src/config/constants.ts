@@ -4,6 +4,11 @@
  * ============================================================================
  */
 
+export const GOOGLE_MAPS_API_KEY = (
+  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_GOOGLE_MAPS_API_KEY) ||
+  ''
+).trim();
+
 export const SITE_CONFIG = {
   name: 'Cafe Desk',
   domain: 'cafedesk.space',

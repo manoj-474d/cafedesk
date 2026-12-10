@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
@@ -61,15 +61,71 @@ import {
   matchCafeToFoodSearch,
   type ParsedMenuEntry,
 } from '../utils/smartFoodSearch';
-import { LOCAL_GUIDES } from '../config/guides';
-import { LOCAL_SEO_PAGES } from '../config/seoPages';
+import { HOME_SEO_CATEGORY_LINKS, TOTAL_LOCAL_GUIDES_COUNT } from '../config/homeSeoIndex';
 import { buildOrganizationSchema, buildWebSiteSchema } from '../utils/seoSchemas';
 import { CafeAutocompleteSearch } from '../components/CafeAutocompleteSearch';
-import { InteractiveCafeMap } from '../components/InteractiveCafeMap';
 import { LocationCard } from '../components/LocationCard';
 import { ResilientPhoto } from '../components/ResilientPhoto';
 import { trackPlatformEvent } from '../utils/analytics';
 import type { HomepageSectionKey, LocationItem } from '../types/cms';
+
+const LazyInteractiveCafeMap = lazy(() =>
+  import('../components/InteractiveCafeMap').then((m) => ({ default: m.InteractiveCafeMap }))
+);
+
+function DeferredHomeCafeMap(props: React.ComponentProps<typeof LazyInteractiveCafeMap>) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [shouldLoad, setShouldLoad] = useState(false);
+
+  useEffect(() => {
+    if (shouldLoad) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setShouldLoad(true);
+      return;
+    }
+    const el = containerRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setShouldLoad(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '450px 0px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [shouldLoad]);
+
+  return (
+    <div ref={containerRef}>
+      {shouldLoad ? (
+        <Suspense
+          fallback={
+            <div className="h-[380px] rounded-2xl border border-[#e6ddd0] bg-[#faf7f2] flex items-center justify-center text-xs text-[#5c4e45]">
+              Loading interactive Bengaluru map…
+            </div>
+          }
+        >
+          <LazyInteractiveCafeMap {...props} />
+        </Suspense>
+      ) : (
+        <div className="h-[380px] rounded-2xl border border-[#e6ddd0] bg-[#faf7f2] flex flex-col items-center justify-center gap-2 text-center px-4">
+          <MapIcon className="w-6 h-6 text-[#b45309]" aria-hidden="true" />
+          <p className="text-xs font-semibold text-[#1c1613]">Interactive Bengaluru Cafe Map</p>
+          <button
+            type="button"
+            onClick={() => setShouldLoad(true)}
+            className="text-xs font-semibold text-[#b45309] hover:underline"
+          >
+            Load map now
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function HomePage() {
   const { locations, settings, testimonials, activePromotions, isFeatureEnabled } = useCms();
@@ -1812,7 +1868,7 @@ export function HomePage() {
                       Open full map explorer &rarr;
                     </Link>
                   </div>
-                  <InteractiveCafeMap
+                  <DeferredHomeCafeMap
                     curatedLocations={effectiveLocations}
                     googleCafes={nearbyPlaces}
                     userLocation={userLocation}
@@ -1845,7 +1901,7 @@ export function HomePage() {
                       to="/guides"
                       className="text-xs font-semibold text-[#b45309] hover:underline underline-offset-4 shrink-0"
                     >
-                      Read all editorial guides ({LOCAL_GUIDES.length}) &rarr;
+                      Read all editorial guides ({TOTAL_LOCAL_GUIDES_COUNT}) &rarr;
                     </Link>
                   </div>
 
@@ -1855,7 +1911,7 @@ export function HomePage() {
                         Bengaluru Cafe Categories &amp; Budget Guides
                       </p>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2">
-                        {LOCAL_SEO_PAGES.filter((p) => p.group !== 'locality').map((p) => (
+                        {HOME_SEO_CATEGORY_LINKS.map((p) => (
                             <Link
                               key={p.slug}
                               to={p.path}

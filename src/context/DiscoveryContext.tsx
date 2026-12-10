@@ -9,7 +9,7 @@ import {
 } from '../config/constants';
 import type { BengaluruRegionName, LocalityRecord, LocationItem } from '../types/cms';
 import { buildGoogleMapsDirectionsUrl, buildGoogleMapsViewUrl, computeDistanceKm } from '../utils/cafeHelpers';
-import { getUserAuthHeaders, resolveApiUrl } from './AuthContext';
+import { fetchWithTimeout, getUserAuthHeaders, resolveApiUrl } from './AuthContext';
 
 export interface LatLngPoint {
   lat: number;
@@ -519,7 +519,7 @@ export function DiscoveryProvider({ children }: { children: React.ReactNode }) {
 
   const refreshLocalities = useCallback(async () => {
     try {
-      const res = await fetch(resolveApiUrl('/api/localities'));
+      const res = await fetchWithTimeout(resolveApiUrl('/api/localities'), {}, 5500);
       if (!res.ok) return;
       const data = (await res.json()) as { localities?: LocalityRecord[] };
       if (Array.isArray(data.localities) && data.localities.length > 0) {

@@ -11,9 +11,9 @@ const CATEGORIES: SuggestionCategory[] = [
   'Other',
 ];
 
-export function SuggestIdeaModal() {
+export function SuggestIdeaModal({ defaultOpen = false }: { defaultOpen?: boolean }) {
   const { user, compareList, hasPermission } = useAuth();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<SuggestionCategory>('New Feature');
   const [details, setDetails] = useState('');

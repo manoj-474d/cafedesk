@@ -466,6 +466,20 @@ function jsonResponse(
   return new Response(JSON.stringify(body), { status, headers });
 }
 
+async function fetchWithTimeout(
+  input: RequestInfo | URL,
+  init: RequestInit = {},
+  timeoutMs = 3000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function supabaseServiceRest(
   env: WorkerEnv,
   path: string,
@@ -479,10 +493,14 @@ async function supabaseServiceRest(
   if (init.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  return fetch(`${url}/rest/v1/${path.replace(/^\/+/, '')}`, {
-    ...init,
-    headers,
-  });
+  return fetchWithTimeout(
+    `${url}/rest/v1/${path.replace(/^\/+/, '')}`,
+    {
+      ...init,
+      headers,
+    },
+    4000
+  );
 }
 
 async function verifySupabaseJwt(
@@ -501,12 +519,16 @@ async function verifySupabaseJwt(
   if (!accessToken) return null;
   const { url, publishableKey, serviceRoleKey } = getSupabaseConfig(env);
   try {
-    const res = await fetch(`${url}/auth/v1/user`, {
-      headers: {
-        apikey: serviceRoleKey || publishableKey,
-        Authorization: `Bearer ${accessToken}`,
+    const res = await fetchWithTimeout(
+      `${url}/auth/v1/user`,
+      {
+        headers: {
+          apikey: serviceRoleKey || publishableKey,
+          Authorization: `Bearer ${accessToken}`,
+        },
       },
-    });
+      3500
+    );
     if (!res.ok) return null;
     const sbUser = (await res.json()) as {
       id?: string;
@@ -586,22 +608,30 @@ async function resolveWorkerUser(
   return null;
 }
 
+let isolatePlansCache: { plans: SubscriptionPlan[]; loadedAt: number } | null = null;
+const PLANS_CACHE_TTL_MS = 45 * 1000;
+
 async function fetchPlansFromSupabaseOrDefault(env: WorkerEnv): Promise<SubscriptionPlan[]> {
+  const now = Date.now();
+  if (isolatePlansCache && now - isolatePlansCache.loadedAt < PLANS_CACHE_TTL_MS) {
+    return isolatePlansCache.plans;
+  }
   const { url, publishableKey } = getSupabaseConfig(env);
   try {
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `${url}/rest/v1/subscription_plans?active=eq.true&order=sort_order.asc`,
       {
         headers: {
           apikey: publishableKey,
           Accept: 'application/json',
         },
-      }
+      },
+      2800
     );
     if (!res.ok) return DEFAULT_PLANS;
     const rows = (await res.json()) as Array<Record<string, unknown>>;
     if (!Array.isArray(rows) || rows.length === 0) return DEFAULT_PLANS;
-    return rows.map((r, idx) => ({
+    const mapped = rows.map((r, idx) => ({
       id: String(r.id) as PlanTier,
       name: String(r.name || r.id),
       tagline: String(r.tagline || ''),
@@ -616,13 +646,15 @@ async function fetchPlansFromSupabaseOrDefault(env: WorkerEnv): Promise<Subscrip
           : Number(r.price_inr ?? 0) > 0
             ? { ...PAID_PERMISSIONS }
             : { ...FREE_PERMISSIONS },
-      cafe_access_scope: r.cafe_access_scope === 'specific' ? 'specific' : 'all',
+      cafe_access_scope: (r.cafe_access_scope === 'specific' ? 'specific' : 'all') as 'all' | 'specific',
       sort_order: Number(r.sort_order ?? idx + 1),
       active: Boolean(r.active ?? true),
       updated_at: r.updated_at ? new Date(String(r.updated_at)).getTime() || Date.now() : Date.now(),
     }));
+    isolatePlansCache = { plans: mapped, loadedAt: now };
+    return mapped;
   } catch {
-    return DEFAULT_PLANS;
+    return isolatePlansCache?.plans || DEFAULT_PLANS;
   }
 }
 
@@ -712,7 +744,7 @@ async function fetchUserSubscriptionFromSupabase(
   }
 
   try {
-    const profileRes = await fetch(
+    const profileRes = await fetchWithTimeout(
       `${url}/rest/v1/profiles?id=eq.${encodeURIComponent(session.sub)}&select=account_status`,
       {
         headers: {
@@ -720,7 +752,8 @@ async function fetchUserSubscriptionFromSupabase(
           Authorization: `Bearer ${authKey}`,
           Accept: 'application/json',
         },
-      }
+      },
+      2800
     );
     if (profileRes.ok) {
       const profiles = (await profileRes.json()) as Array<{ account_status?: string }>;
@@ -735,7 +768,7 @@ async function fetchUserSubscriptionFromSupabase(
       }
     }
 
-    const subRes = await fetch(
+    const subRes = await fetchWithTimeout(
       `${url}/rest/v1/user_subscriptions?user_id=eq.${encodeURIComponent(session.sub)}&select=*`,
       {
         headers: {
@@ -743,7 +776,8 @@ async function fetchUserSubscriptionFromSupabase(
           Authorization: `Bearer ${authKey}`,
           Accept: 'application/json',
         },
-      }
+      },
+      2800
     );
     if (!subRes.ok) {
       return { subscription: buildFreeSubscription(session.createdAt), accountSuspended: false };
@@ -923,6 +957,13 @@ async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Resp
       if (isStaticAssetPath) {
         const assetRes = await env.ASSETS.fetch(request);
         const secureRes = new Response(assetRes.body, assetRes);
+        if (assetRes.ok && !secureRes.headers.has('Cache-Control')) {
+          if (pathname.startsWith('/assets/') && !pathname.startsWith('/assets/cafes/')) {
+            secureRes.headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+          } else {
+            secureRes.headers.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+          }
+        }
         applySecurityHeaders(secureRes.headers, isHttps);
         return secureRes;
       }
@@ -1217,11 +1258,13 @@ async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Resp
     if (pathname === '/api/plans' && request.method === 'GET') {
       const plans = await fetchPlansFromSupabaseOrDefault(env);
       const { keyId, enabled } = getRazorpayCredentials(env);
-      return jsonResponse(request, env, {
+      const res = jsonResponse(request, env, {
         plans,
         razorpayEnabled: enabled,
         razorpayKeyId: enabled ? keyId : '',
       });
+      res.headers.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+      return res;
     }
 
     // Auth: Exchange Supabase JWT for Worker session cookie & token
@@ -2463,7 +2506,9 @@ async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Resp
       if (!resolved) {
         return jsonResponse(request, env, { error: 'SEO landing page not found.' }, 404);
       }
-      return jsonResponse(request, env, resolved);
+      const res = jsonResponse(request, env, resolved);
+      res.headers.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+      return res;
     }
 
     // Bengaluru Master Localities directory API
@@ -2482,12 +2527,14 @@ async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Resp
       for (const r of BENGALURU_REGIONS) {
         grouped[r] = localities.filter((l) => l.region === r);
       }
-      return jsonResponse(request, env, {
+      const res = jsonResponse(request, env, {
         localities,
         grouped,
         regions: BENGALURU_REGIONS,
         total: localities.length,
       });
+      res.headers.set('Cache-Control', 'public, max-age=120, stale-while-revalidate=600');
+      return res;
     }
 
     // Suggest a missing Bengaluru locality

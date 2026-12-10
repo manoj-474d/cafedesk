@@ -30,10 +30,74 @@ export default defineConfig(() => {
           }
         },
       },
+      {
+        name: 'inject-canonical-hero-preload',
+        apply: 'build',
+        transformIndexHtml: {
+          order: 'post',
+          handler() {
+            return [
+              {
+                tag: 'link',
+                attrs: {
+                  rel: 'preload',
+                  as: 'image',
+                  href: '/src/assets/images/hero_cafedesk_interior_1794976059561.jpg',
+                  fetchpriority: 'high',
+                },
+                injectTo: 'head',
+              },
+            ];
+          },
+        },
+      },
     ],
     resolve: {
       alias: {
         '@': ROOT_DIR,
+      },
+    },
+    optimizeDeps: {
+      include: [
+        'react',
+        'react-dom',
+        'react-router-dom',
+        '@supabase/supabase-js',
+        'lucide-react',
+      ],
+    },
+    build: {
+      chunkSizeWarningLimit: 550,
+      rolldownOptions: {
+        output: {
+          manualChunks(moduleId: string) {
+            if (moduleId.includes('node_modules')) {
+              if (
+                moduleId.includes('/react/') ||
+                moduleId.includes('/react-dom/') ||
+                moduleId.includes('/react-router')
+              ) {
+                return 'react-vendor';
+              }
+              if (moduleId.includes('@supabase/')) {
+                return 'supabase-vendor';
+              }
+              if (moduleId.includes('@vis.gl/react-google-maps')) {
+                return 'maps-vendor';
+              }
+              if (moduleId.includes('lucide-react')) {
+                return 'icons-vendor';
+              }
+            }
+            if (
+              moduleId.includes('/src/data/cafes.') ||
+              moduleId.includes('/src/config/localities.')
+            ) {
+              return 'catalog-data';
+            }
+            return undefined;
+          },
+        },
       },
     },
     server: {

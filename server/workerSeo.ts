@@ -214,9 +214,12 @@ export async function fetchSupabaseKvMap(
 ): Promise<Map<string, unknown>> {
   const out = new Map<string, unknown>();
   if (!supabaseUrl || !authKey || keys.length === 0) return out;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2500);
   try {
     const filter = keys.map((k) => encodeURIComponent(k)).join(',');
     const res = await fetch(`${supabaseUrl}/rest/v1/cms_kv?key=in.(${filter})&select=key,value`, {
+      signal: controller.signal,
       headers: {
         apikey: authKey,
         Authorization: `Bearer ${authKey}`,
@@ -232,6 +235,8 @@ export async function fetchSupabaseKvMap(
     }
   } catch {
     // Graceful fallback to bundled baseline
+  } finally {
+    clearTimeout(timer);
   }
   return out;
 }

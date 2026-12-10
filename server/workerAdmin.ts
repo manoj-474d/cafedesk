@@ -4,6 +4,7 @@ import { BENGALURU_REGIONS } from '../src/config/localities.ts';
 import {
   DEFAULT_WORKER_SEO_KEYWORDS,
   DEFAULT_WORKER_SEO_REDIRECTS,
+  fetchSupabaseKvMap,
   invalidateWorkerSeoCache,
   loadWorkerSeoDataContext,
   normalizeWorkerPath,
@@ -660,6 +661,9 @@ function buildDefaultWorkerLocations(): LocationItem[] {
   }));
 }
 
+let isolateBootstrapCache: { payload: Record<string, unknown>; loadedAt: number } | null = null;
+const BOOTSTRAP_CACHE_TTL_MS = 45 * 1000;
+
 async function getCmsKvValue<T>(
   env: AdminWorkerEnv,
   bridge: WorkerHelperBridge,
@@ -669,10 +673,13 @@ async function getCmsKvValue<T>(
   const { url, publishableKey, serviceRoleKey } = bridge.getSupabaseConfig(env);
   const authKey = serviceRoleKey || publishableKey;
   if (!url || !authKey) return fallback;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2500);
   try {
     const res = await fetch(
       `${url}/rest/v1/cms_kv?key=eq.${encodeURIComponent(key)}&select=value`,
       {
+        signal: controller.signal,
         headers: {
           apikey: authKey,
           Authorization: `Bearer ${authKey}`,
@@ -688,6 +695,8 @@ async function getCmsKvValue<T>(
     return fallback;
   } catch {
     return fallback;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -706,6 +715,9 @@ async function setCmsKvValue(
       updated_at: new Date().toISOString(),
     }),
   });
+  if (res?.ok) {
+    isolateBootstrapCache = null;
+  }
   return Boolean(res?.ok);
 }
 
@@ -795,13 +807,23 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
 
   // Public CMS bootstrap in Worker mode
   if (pathname === '/api/public/bootstrap' && request.method === 'GET') {
-    const defaultSettings = buildWorkerFallbackSettings();
-    const storedSettings = await getCmsKvValue<Partial<SiteSettings>>(
-      env,
-      bridge,
+    const currentAdmin = await resolveAuthenticatedWorkerAdmin(request, env, bridge);
+    const now = Date.now();
+    if (!currentAdmin && isolateBootstrapCache && now - isolateBootstrapCache.loadedAt < BOOTSTRAP_CACHE_TTL_MS) {
+      const cachedRes = bridge.jsonResponse(request, env, isolateBootstrapCache.payload);
+      cachedRes.headers.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=180');
+      return cachedRes;
+    }
+
+    const { url: sbUrl, publishableKey, serviceRoleKey } = bridge.getSupabaseConfig(env);
+    const kv = await fetchSupabaseKvMap(sbUrl, serviceRoleKey || publishableKey, [
       'site_settings',
-      {}
-    );
+      'navigation_items',
+      'cafes_catalog',
+    ]);
+
+    const defaultSettings = buildWorkerFallbackSettings();
+    const storedSettings = (kv.get('site_settings') as Partial<SiteSettings> | undefined) || {};
     const mergedSettings: SiteSettings = { ...defaultSettings, ...storedSettings, bookings_enabled: false, notify_new_booking: false };
     if (
       mergedSettings.hero_tagline === 'Find Your Perfect Cafe in Bengaluru.' ||
@@ -849,12 +871,7 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
       mergedSettings.banner_link = '/discover?view=map';
     }
 
-    const storedNav = await getCmsKvValue<NavigationItem[] | null>(
-      env,
-      bridge,
-      'navigation_items',
-      null
-    );
+    const storedNav = (kv.get('navigation_items') as NavigationItem[] | undefined) || null;
     const defaultNav: NavigationItem[] = [
       { id: 1, location: 'header', label: 'Explore Cafes', url: '/discover', sort_order: 1, visible: true, is_external: false },
       { id: 2, location: 'header', label: 'Cafe Finder', url: '/finder', sort_order: 2, visible: true, is_external: false },
@@ -876,18 +893,12 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
           }))
         : defaultNav;
 
-    const storedLocations = await getCmsKvValue<LocationItem[] | null>(
-      env,
-      bridge,
-      'cafes_catalog',
-      null
-    );
+    const storedLocations = (kv.get('cafes_catalog') as LocationItem[] | undefined) || null;
     const rawLocations =
       Array.isArray(storedLocations) && storedLocations.length > 0
         ? storedLocations
         : buildDefaultWorkerLocations();
 
-    const currentAdmin = await resolveAuthenticatedWorkerAdmin(request, env, bridge);
     const stripItemPrice = (text: string): string =>
       String(text || '')
         .replace(/\s*\([^)]*(?:₹|Rs\.?)[^)]*\)/gi, '')
@@ -935,13 +946,21 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
             return copy;
           });
 
-    return bridge.jsonResponse(request, env, {
+    const responsePayload = {
       locations: publicLocations,
       settings: mergedSettings,
       navigation: normalizedNav,
       testimonials: [],
       media: [],
-    });
+    };
+    if (!currentAdmin) {
+      isolateBootstrapCache = { payload: responsePayload, loadedAt: now };
+    }
+    const res = bridge.jsonResponse(request, env, responsePayload);
+    if (!currentAdmin) {
+      res.headers.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=180');
+    }
+    return res;
   }
 
   if (!pathname.startsWith('/api/admin/')) {

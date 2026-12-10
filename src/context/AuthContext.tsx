@@ -111,6 +111,20 @@ export function resolveApiUrl(path: string): string {
   return API_BASE_URL ? `${API_BASE_URL}${path}` : path;
 }
 
+export async function fetchWithTimeout(
+  input: RequestInfo | URL,
+  init: RequestInit = {},
+  timeoutMs = 5500
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 export function getUserSessionHeaders(): Record<string, string> {
   const headers: Record<string, string> = {};
   try {
@@ -378,7 +392,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshPlans = useCallback(async () => {
     try {
-      const res = await fetch(resolveApiUrl('/api/plans'));
+      const res = await fetchWithTimeout(resolveApiUrl('/api/plans'), {}, 5000);
       const contentType = res.headers.get('content-type') || '';
       if (res.ok && contentType.includes('application/json')) {
         const data = (await res.json()) as {
@@ -663,17 +677,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const refreshAuth = useCallback(async () => {
     try {
       if (isSupabaseConfigured && supabase) {
-        const initResult = await supabase.auth.initialize();
-        if (initResult?.error) {
-          setAuthError(
-            initResult.error.message || 'Google sign-in could not be completed. Please try again.'
-          );
-        }
-        const { data: sessionData } = await supabase.auth.getSession();
-        if (sessionData.session?.access_token) {
-          const ok = await exchangeSupabaseSession(sessionData.session.access_token, {
+        const sbClient = supabase;
+        const sbSessionResult = await Promise.race([
+          (async () => {
+            const initResult = await sbClient.auth.initialize();
+            if (initResult?.error) {
+              setAuthError(
+                initResult.error.message || 'Google sign-in could not be completed. Please try again.'
+              );
+            }
+            const { data: sessionData } = await sbClient.auth.getSession();
+            return sessionData;
+          })(),
+          new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 5000)),
+        ]).catch(() => null);
+
+        if (sbSessionResult?.session?.access_token) {
+          const ok = await exchangeSupabaseSession(sbSessionResult.session.access_token, {
             eventType: 'session_resume',
-            session: sessionData.session,
+            session: sbSessionResult.session,
           });
           if (ok) {
             if (
@@ -694,10 +716,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
         }
       }
-      const res = await fetch(resolveApiUrl('/api/auth/me'), {
-        credentials: 'include',
-        headers: await getUserAuthHeaders(),
-      });
+      const res = await fetchWithTimeout(
+        resolveApiUrl('/api/auth/me'),
+        {
+          credentials: 'include',
+          headers: await getUserAuthHeaders(),
+        },
+        5000
+      );
       const contentType = res.headers.get('content-type') || '';
       if (res.ok && contentType.includes('application/json')) {
         const data = (await res.json()) as AuthResponsePayload;
