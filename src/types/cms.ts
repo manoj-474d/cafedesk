@@ -165,6 +165,8 @@ export interface LocationItem {
   avoid_if: string | null;
   student_discount: string | null;
   verified: boolean;
+  wifi_verified?: boolean;
+  sockets_verified?: boolean;
   featured: boolean;
   published: boolean;
   display_order: number;

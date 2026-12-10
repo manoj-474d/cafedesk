@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import {
   Activity,
+  BarChart3,
   Building2,
-  CalendarCheck,
   Coffee,
   Crown,
   Eye,
+  Heart,
   Inbox,
   IndianRupee,
   Laptop,
@@ -76,26 +77,19 @@ export interface OverviewStats {
     user_name: string;
     user_email: string;
   }>;
-  totalBookings?: number;
-  todayBookings?: number;
-  pendingBookings?: number;
-  confirmedBookings?: number;
-  cancelledBookings?: number;
-  recentBookings?: Array<{
-    id: number;
-    booking_ref: string;
-    customer_name: string;
-    customer_email: string;
-    cafe_name: string;
-    workspace_type: string;
-    booking_date: string;
-    time_slot: string;
-    guests_count: number;
-    amount_inr: number;
-    payment_status: string;
-    status: string;
-    created_at: number;
-  }>;
+  analyticsEvents?: {
+    homepage_visit: number;
+    search_performed: number;
+    cafe_card_click: number;
+    login_page_view: number;
+    google_login_attempt: number;
+    registration_success: number;
+    subscription_upgrade: number;
+    wishlist_add: number;
+    cafe_suggestion: number;
+    topSearches?: Array<{ query: string; count: number }>;
+    topClickedCafes?: Array<{ name: string; count: number }>;
+  };
   popularWorkspaceTypes?: Array<{ type: string; count: number }>;
   popularMenuItems?: Array<{
     id: number;
@@ -219,23 +213,23 @@ export function AdminOverviewTab({
         </div>
       </div>
 
-      {/* Secondary Metrics Strip (including Bookings) */}
+      {/* Secondary Metrics Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <button
           type="button"
-          onClick={() => onNavigateTab('bookings')}
+          onClick={() => onNavigateTab('locations')}
           className="text-left p-4 rounded-xl border border-[#e2e8f0] bg-white hover:border-[#0f172a] transition-colors flex items-center justify-between"
         >
           <div>
-            <p className="text-xs font-medium text-[#64748b]">Total &amp; Today&apos;s Bookings</p>
+            <p className="text-xs font-medium text-[#64748b]">Saved Favourites &amp; Searches</p>
             <p className="font-mono-data tabular-nums text-xl font-bold text-[#0f172a] mt-0.5">
-              {overview.totalBookings ?? 0}{' '}
+              {(overview.analyticsEvents?.wishlist_add ?? 0).toLocaleString('en-IN')}{' '}
               <span className="text-xs font-semibold text-[#1b4d3e]">
-                ({overview.todayBookings ?? 0} today · {overview.pendingBookings ?? 0} pending)
+                saves · {(overview.analyticsEvents?.search_performed ?? 0).toLocaleString('en-IN')} searches
               </span>
             </p>
           </div>
-          <CalendarCheck className="w-5 h-5 text-[#1b4d3e]" aria-hidden="true" />
+          <Heart className="w-5 h-5 text-[#1b4d3e]" aria-hidden="true" />
         </button>
 
         <button
@@ -281,6 +275,47 @@ export function AdminOverviewTab({
           <Users className="w-5 h-5 text-[#64748b]" aria-hidden="true" />
         </div>
       </div>
+
+      {/* Platform Analytics Funnel & Engagement Overview */}
+      {overview.analyticsEvents && (
+        <div className="p-5 rounded-xl border border-[#e2e8f0] bg-white space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <BarChart3 className="w-4 h-4 text-[#1b4d3e]" aria-hidden="true" />
+              <h2 className="text-sm font-semibold text-[#0f172a]">
+                Platform Funnel &amp; Discovery Analytics
+              </h2>
+            </div>
+            <span className="text-[11px] text-[#64748b]">
+              Tracked via first-party analytics {analyticsConfigured ? '+ GA4' : ''}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 text-xs">
+            {[
+              { label: 'Homepage Visits', val: overview.analyticsEvents.homepage_visit },
+              { label: 'Searches Run', val: overview.analyticsEvents.search_performed },
+              { label: 'Cafe Card Clicks', val: overview.analyticsEvents.cafe_card_click },
+              { label: 'Login Page Views', val: overview.analyticsEvents.login_page_view },
+              { label: 'Google Sign-In Tries', val: overview.analyticsEvents.google_login_attempt },
+              { label: 'Registrations', val: overview.analyticsEvents.registration_success },
+              { label: 'Plus Upgrades', val: overview.analyticsEvents.subscription_upgrade },
+              { label: 'Wishlist Saves', val: overview.analyticsEvents.wishlist_add },
+              { label: 'Cafe Suggestions', val: overview.analyticsEvents.cafe_suggestion },
+            ].map((item) => (
+              <div
+                key={item.label}
+                className="p-3 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] space-y-0.5"
+              >
+                <p className="text-[11px] text-[#64748b] truncate">{item.label}</p>
+                <p className="font-mono-data tabular-nums text-lg font-bold text-[#0f172a]">
+                  {(item.val ?? 0).toLocaleString('en-IN')}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Dual Real SVG Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -454,12 +489,12 @@ export function AdminOverviewTab({
           <h2 className="text-sm font-semibold text-[#0f172a]">Quick Management Shortcuts</h2>
           <div className="grid grid-cols-1 gap-2">
             {[
-              { tab: 'bookings', label: 'Manage Seat & Desk Bookings', tag: 'Bookings' },
               { tab: 'locations', label: 'Manage Bengaluru Cafes', tag: 'Cafes' },
+              { tab: 'discovery', label: 'Verify Community Corrections', tag: 'Verify' },
               { tab: 'menu', label: 'Edit Menu & Food Prices', tag: 'Menu' },
               { tab: 'subscriptions', label: 'View Active Subscribers', tag: 'Subs' },
               { tab: 'plans', label: 'Configure Pricing & Plans', tag: 'Plans' },
-              { tab: 'homepage', label: 'Homepage & Cafe of the Day', tag: 'CMS' },
+              { tab: 'homepage', label: 'Homepage & Hero Settings', tag: 'CMS' },
             ].map((item) => (
               <button
                 key={item.tab}
@@ -569,49 +604,62 @@ export function AdminOverviewTab({
           )}
         </div>
 
-        <div className="lg:col-span-4 p-5 rounded-xl border border-[#e2e8f0] bg-white space-y-3">
+        <div className="lg:col-span-4 p-5 rounded-xl border border-[#e2e8f0] bg-white space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-[#0f172a] inline-flex items-center gap-1.5">
-              <CalendarCheck className="w-4 h-4 text-[#b45309]" aria-hidden="true" />
-              <span>Recent Bookings</span>
+              <Search className="w-4 h-4 text-[#b45309]" aria-hidden="true" />
+              <span>Top Searches &amp; Clicked Cafes</span>
             </h2>
             <button
               type="button"
-              onClick={() => onNavigateTab('bookings')}
+              onClick={() => onNavigateTab('locations')}
               className="text-xs font-semibold text-[#b45309] hover:underline"
             >
-              All Bookings &rarr;
+              Catalog &rarr;
             </button>
           </div>
-          {!overview.recentBookings || overview.recentBookings.length === 0 ? (
-            <p className="text-xs text-[#64748b] py-4">No bookings submitted yet.</p>
-          ) : (
-            <div className="divide-y divide-[#f1f5f9] text-xs">
-              {overview.recentBookings.map((b) => (
-                <div key={b.id} className="py-2 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="font-semibold text-[#0f172a] truncate">
-                      {b.customer_name} · <span className="font-mono-data">{b.booking_ref}</span>
-                    </p>
-                    <p className="text-[11px] text-[#64748b] truncate">
-                      {b.cafe_name} · {b.booking_date}
-                    </p>
-                  </div>
-                  <span
-                    className={`px-2 py-0.5 rounded text-[10px] font-bold capitalize shrink-0 ${
-                      b.status === 'confirmed'
-                        ? 'bg-[#ecfdf5] text-[#1b4d3e]'
-                        : b.status === 'cancelled'
-                        ? 'bg-[#fef2f2] text-[#991b1b]'
-                        : 'bg-[#fffbeb] text-[#b45309]'
-                    }`}
-                  >
-                    {b.status}
-                  </span>
+
+          <div className="space-y-3 text-xs">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748b] mb-1.5">
+                Popular Search Queries
+              </p>
+              {!overview.analyticsEvents?.topSearches || overview.analyticsEvents.topSearches.length === 0 ? (
+                <p className="text-[#64748b]">Search queries appear as visitors explore cafes.</p>
+              ) : (
+                <div className="divide-y divide-[#f1f5f9]">
+                  {overview.analyticsEvents.topSearches.slice(0, 4).map((s) => (
+                    <div key={s.query} className="py-1.5 flex items-center justify-between gap-2">
+                      <span className="font-medium text-[#0f172a] truncate">{s.query}</span>
+                      <span className="font-mono-data tabular-nums text-[#475569] shrink-0">
+                        {s.count}
+                      </span>
+                    </div>
+                  ))}
                 </div>
-              ))}
+              )}
             </div>
-          )}
+
+            <div className="pt-2 border-t border-[#f1f5f9]">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748b] mb-1.5">
+                Most Clicked Cafes
+              </p>
+              {!overview.analyticsEvents?.topClickedCafes || overview.analyticsEvents.topClickedCafes.length === 0 ? (
+                <p className="text-[#64748b]">Cafe clicks appear once visitors open listings.</p>
+              ) : (
+                <div className="divide-y divide-[#f1f5f9]">
+                  {overview.analyticsEvents.topClickedCafes.slice(0, 4).map((c) => (
+                    <div key={c.name} className="py-1.5 flex items-center justify-between gap-2">
+                      <span className="font-medium text-[#0f172a] truncate">{c.name}</span>
+                      <span className="font-mono-data tabular-nums text-[#1b4d3e] font-semibold shrink-0">
+                        {c.count}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       </div>
 

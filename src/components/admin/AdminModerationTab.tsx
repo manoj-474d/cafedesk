@@ -6,6 +6,7 @@ import {
   IndianRupee,
   Megaphone,
   MessageSquare,
+  Search,
   ShieldCheck,
   Star,
   X,
@@ -82,6 +83,7 @@ export function AdminModerationTab({
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>(
     'pending'
   );
+  const [searchQuery, setSearchQuery] = useState('');
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -172,12 +174,25 @@ export function AdminModerationTab({
   const pendingContribsCount = contributions.filter((c) => c.moderation_status === 'pending').length;
   const pendingPromosCount = promotions.filter((p) => p.status === 'pending').length;
 
-  const filteredReviews = reviews.filter((r) =>
-    statusFilter === 'all' ? true : r.moderation_status === statusFilter
-  );
-  const filteredContribs = contributions.filter((c) =>
-    statusFilter === 'all' ? true : c.moderation_status === statusFilter
-  );
+  const q = searchQuery.trim().toLowerCase();
+  const filteredReviews = reviews.filter((r) => {
+    if (statusFilter !== 'all' && r.moderation_status !== statusFilter) return false;
+    if (!q) return true;
+    return `${r.cafe_name} ${r.author_name} ${r.review_text} ${r.visit_purpose}`
+      .toLowerCase()
+      .includes(q);
+  });
+  const filteredContribs = contributions.filter((c) => {
+    if (statusFilter !== 'all' && c.moderation_status !== statusFilter) return false;
+    if (!q) return true;
+    return `${c.cafe_name} ${c.contributor_name} ${c.contribution_type}`
+      .toLowerCase()
+      .includes(q);
+  });
+  const filteredPromos = promotions.filter((p) => {
+    if (!q) return true;
+    return `${p.cafe_name} ${p.title} ${p.area} ${p.badge_label}`.toLowerCase().includes(q);
+  });
 
   return (
     <div className="space-y-6">
@@ -253,24 +268,40 @@ export function AdminModerationTab({
           </button>
         </div>
 
-        {subTab !== 'promotions' && (
-          <div className="flex items-center gap-1.5 bg-white border border-[#e2e8f0] rounded-xl p-1 text-xs">
-            {(['pending', 'approved', 'rejected', 'all'] as const).map((st) => (
-              <button
-                key={st}
-                type="button"
-                onClick={() => setStatusFilter(st)}
-                className={`min-h-[32px] px-3 rounded-lg font-semibold capitalize transition-colors ${
-                  statusFilter === st
-                    ? 'bg-[#b45309] text-white'
-                    : 'text-[#475569] hover:text-[#0f172a]'
-                }`}
-              >
-                {st}
-              </button>
-            ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative w-full sm:w-60">
+            <Search
+              className="w-3.5 h-3.5 text-[#64748b] absolute left-3 top-1/2 -translate-y-1/2"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search cafe, author, note..."
+              className="w-full h-9 pl-8 pr-3 rounded-lg border border-[#cbd5e1] bg-white text-xs"
+            />
           </div>
-        )}
+
+          {subTab !== 'promotions' && (
+            <div className="flex items-center gap-1.5 bg-white border border-[#e2e8f0] rounded-xl p-1 text-xs">
+              {(['pending', 'approved', 'rejected', 'all'] as const).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setStatusFilter(st)}
+                  className={`min-h-[32px] px-3 rounded-lg font-semibold capitalize transition-colors ${
+                    statusFilter === st
+                      ? 'bg-[#b45309] text-white'
+                      : 'text-[#475569] hover:text-[#0f172a]'
+                  }`}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       {feedback && (
@@ -306,7 +337,7 @@ export function AdminModerationTab({
                 <div className="space-y-2 min-w-0">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span className="font-bold text-sm text-[#0f172a]">{rev.cafe_name}</span>
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#fef3c7] text-[#92400e] font-mono-data font-semibold">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#fef3c7] text-[#92400e] font-mono-data font-semibold">
                       <Star className="w-3 h-3 fill-[#d97706] text-[#d97706]" aria-hidden="true" />
                       {rev.rating}/5
                     </span>
@@ -315,7 +346,7 @@ export function AdminModerationTab({
                       {new Date(rev.created_at).toLocaleDateString('en-IN')}
                     </span>
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[11px] font-semibold capitalize ${
+                      className={`px-2 py-0.5 rounded-md text-[11px] font-semibold capitalize ${
                         rev.moderation_status === 'approved'
                           ? 'bg-[#ecfdf5] text-[#1b4d3e]'
                           : rev.moderation_status === 'rejected'
@@ -395,7 +426,7 @@ export function AdminModerationTab({
                   <div className="space-y-1.5 min-w-0">
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                       <span className="font-bold text-sm text-[#0f172a]">{item.cafe_name}</span>
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#eff6ff] text-[#1e40af] text-[11px] font-semibold">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#eff6ff] text-[#1e40af] text-[11px] font-semibold">
                         {item.contribution_type === 'photo' ? (
                           <Camera className="w-3 h-3" aria-hidden="true" />
                         ) : item.contribution_type === 'menu_price' ? (
@@ -406,7 +437,7 @@ export function AdminModerationTab({
                         {item.contribution_type.replace('_', ' ')}
                       </span>
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold capitalize ${
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-semibold capitalize ${
                           item.moderation_status === 'approved'
                             ? 'bg-[#ecfdf5] text-[#1b4d3e]'
                             : item.moderation_status === 'rejected'
@@ -468,12 +499,12 @@ export function AdminModerationTab({
               organic Work-Ready Scores, Confidence Scores, or customer star ratings.
             </p>
           </div>
-          {promotions.length === 0 ? (
+          {filteredPromos.length === 0 ? (
             <div className="bg-white rounded-2xl border border-[#e2e8f0] p-8 text-center text-xs text-[#475569]">
-              No sponsored promotion requests submitted yet.
+              No sponsored promotion requests match your filter.
             </div>
           ) : (
-            promotions.map((promo) => (
+            filteredPromos.map((promo) => (
               <div
                 key={promo.id}
                 className="bg-white rounded-2xl border border-[#e2e8f0] p-5 flex flex-col md:flex-row md:items-center justify-between gap-4"
@@ -481,13 +512,13 @@ export function AdminModerationTab({
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span className="font-bold text-sm text-[#0f172a]">{promo.cafe_name}</span>
-                    <span className="px-2 py-0.5 rounded-full bg-[#fef3c7] text-[#92400e] font-semibold">
+                    <span className="px-2 py-0.5 rounded-md bg-[#fef3c7] text-[#92400e] font-semibold">
                       {promo.badge_label}
                     </span>
-                    <span className="px-2 py-0.5 rounded-full bg-[#f1f5f9] text-[#0f172a] font-mono-data">
+                    <span className="px-2 py-0.5 rounded-md bg-[#f1f5f9] text-[#0f172a] font-mono-data">
                       ₹{promo.budget_inr} · {promo.placement}
                     </span>
-                    <span className="px-2 py-0.5 rounded-full bg-[#ecfdf5] text-[#1b4d3e] font-semibold capitalize">
+                    <span className="px-2 py-0.5 rounded-md bg-[#ecfdf5] text-[#1b4d3e] font-semibold capitalize">
                       {promo.status}
                     </span>
                   </div>

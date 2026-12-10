@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   BookOpen,
   Briefcase,
@@ -9,7 +9,6 @@ import {
   IndianRupee,
   Laptop,
   LocateFixed,
-  Lock,
   Map as MapIcon,
   Plug,
   RotateCcw,
@@ -55,35 +54,27 @@ const PURPOSE_OPTIONS: Array<{
   icon: React.ComponentType<{ className?: string }>;
 }> = [
   { id: 'all', label: 'Anything', icon: Sparkles },
-  { id: 'working', label: 'Remote Work', icon: Briefcase },
-  { id: 'studying', label: 'Studying', icon: BookOpen },
-  { id: 'meeting', label: 'Meetings', icon: Users },
-  { id: 'relaxing', label: 'Relaxing', icon: Sun },
+  { id: 'studying', label: 'Study', icon: BookOpen },
+  { id: 'working', label: 'Work', icon: Briefcase },
+  { id: 'meeting', label: 'Meet Friends', icon: Users },
+  { id: 'relaxing', label: 'Relax', icon: Sun },
   { id: 'date', label: 'Coffee Date', icon: Heart },
   { id: 'coffee', label: 'Great Coffee', icon: Coffee },
   { id: 'food', label: 'Food & Bakery', icon: Utensils },
 ];
 
 export function CafeFinderPage() {
+  const [searchParams] = useSearchParams();
   const { locations, settings } = useCms();
-  const { authenticated, hasPlus, hasPermission, openUpgradeModal } = useAuth();
-  const canFilterPricing =
-    settings.access_control?.sections?.menu_pricing === 'public' ||
-    hasPermission('menu_pricing');
+  const { authenticated, hasPlus, hasPermission } = useAuth();
   const canFilterWifi =
     settings.access_control?.sections?.wifi_details === 'public' ||
     hasPermission('wifi_details');
-  const canFilterSockets =
-    settings.access_control?.sections?.power_sockets === 'public' ||
-    hasPermission('power_sockets');
-  const canFilterWorkspace =
-    settings.access_control?.sections?.workspace_details === 'public' ||
-    hasPermission('workspace_details');
   const { userLocation, geoStatus, requestUserLocation, getEffectiveLocation } = useDiscovery();
 
   useDocumentMeta(
-    `Interactive Cafe Finder – ${settings.brand_name}`,
-    'Answer a few quick preferences to discover your best-matched Bengaluru cafe for work, study, dates, or affordable coffee.',
+    `Find My Perfect Cafe – Smart Cafe Match | ${settings.brand_name}`,
+    'Answer 4 quick questions to find your perfect Bengaluru cafe for study, remote work, meeting friends, or relaxing.',
     {
       canonicalPath: '/finder',
       ogImage: settings.seo_og_image,
@@ -92,7 +83,20 @@ export function CafeFinderPage() {
     }
   );
 
-  const [prefs, setPrefs] = useState<FinderPreferences>(DEFAULT_PREFS);
+  const [prefs, setPrefs] = useState<FinderPreferences>(() => {
+    const p = searchParams.get('purpose') as FinderPurpose | null;
+    const b = searchParams.get('budget') as FinderBudgetFilter | null;
+    const validPurposes: FinderPurpose[] = ['all', 'working', 'studying', 'meeting', 'relaxing', 'date', 'coffee', 'food'];
+    const validBudgets: FinderBudgetFilter[] = ['any', 'under-100', 'under-200', 'under-300', 'under-500'];
+    return {
+      ...DEFAULT_PREFS,
+      purpose: p && validPurposes.includes(p) ? p : 'all',
+      budget: b && validBudgets.includes(b) ? b : 'any',
+      area: searchParams.get('area') || '',
+      wifiRequired: searchParams.get('wifi') === '1',
+      chargingSockets: searchParams.get('sockets') === '1',
+    };
+  });
   const [hiddenGemsOnly, setHiddenGemsOnly] = useState(false);
 
   const effectiveLocations = useMemo(
@@ -125,18 +129,18 @@ export function CafeFinderPage() {
       setPrefs({
         ...DEFAULT_PREFS,
         purpose: 'working',
-        atmosphere: canFilterWorkspace ? 'quiet' : 'any',
-        laptopFriendly: canFilterWorkspace,
-        chargingSockets: canFilterSockets,
-        wifiRequired: canFilterWifi,
+        atmosphere: 'quiet',
+        laptopFriendly: true,
+        chargingSockets: true,
+        wifiRequired: true,
       });
     } else if (presetId === 'quiet-study') {
       setPrefs({
         ...DEFAULT_PREFS,
         purpose: 'studying',
-        atmosphere: canFilterWorkspace ? 'quiet' : 'any',
-        laptopFriendly: canFilterWorkspace,
-        chargingSockets: canFilterSockets,
+        atmosphere: 'quiet',
+        laptopFriendly: true,
+        chargingSockets: true,
       });
     } else if (presetId === 'coffee-date') {
       setPrefs({
@@ -145,15 +149,6 @@ export function CafeFinderPage() {
         atmosphere: 'any',
       });
     } else if (presetId === 'budget-under-200') {
-      if (!canFilterPricing) {
-        openUpgradeModal({
-          featureName: 'Budget Matching Filter (Under ₹200)',
-          requiredPlan: 'plus',
-          description:
-            'Filter cafes by average spend per person and compare full tea, coffee, and food prices with an active subscription.',
-        });
-        return;
-      }
       setPrefs({
         ...DEFAULT_PREFS,
         budget: 'under-200',
@@ -212,14 +207,14 @@ export function CafeFinderPage() {
         <div className="space-y-2.5 max-w-2xl">
           <span className="inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.14em] font-semibold text-[#1b4d3e]">
             <Compass className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Interactive Recommendation Engine</span>
+            <span>Smart Cafe Match</span>
           </span>
           <h1 className="font-serif-display text-3xl sm:text-5xl font-semibold text-[#1c1613] leading-tight">
-            Find your ideal Bengaluru cafe in seconds
+            Find My Perfect Cafe
           </h1>
           <p className="text-sm sm:text-base text-[#57493f] leading-relaxed">
-            Pick what you are visiting for, your neighbourhood, seating vibe, and power needs — we
-            rank curated Bengaluru cafes with transparent match reasons.
+            Tell us whether you are visiting to study, work, meet friends, or relax, your budget,
+            preferred Bengaluru area, and Wi-Fi or charging needs.
           </p>
         </div>
 
@@ -255,7 +250,7 @@ export function CafeFinderPage() {
             { id: 'deep-work', label: 'Deep Work & Sockets' },
             { id: 'quiet-study', label: 'Quiet Study' },
             { id: 'coffee-date', label: 'Coffee Date' },
-            { id: 'budget-under-200', label: canFilterPricing ? 'Budget Under ₹200' : 'Budget Under ₹200 (Plus)' },
+            { id: 'budget-under-200', label: 'Budget Under ₹200' },
             { id: 'hidden-gems', label: 'Hidden Gems' },
             { id: 'outdoor-breeze', label: 'Outdoor Seating' },
           ].map((preset) => (
@@ -263,11 +258,8 @@ export function CafeFinderPage() {
               key={preset.id}
               type="button"
               onClick={() => applyPreset(preset.id)}
-              className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-full bg-white border border-[#d6cbba] hover:border-[#b45309] hover:bg-[#faf7f2] text-xs font-semibold text-[#1c1613] transition-colors shrink-0 snap-start whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-white border border-[#d6cbba] hover:border-[#b45309] hover:bg-[#faf7f2] text-xs font-semibold text-[#1c1613] transition-colors shrink-0 snap-start whitespace-nowrap"
             >
-              {preset.id === 'budget-under-200' && !canFilterPricing && (
-                <Lock className="w-3 h-3 text-[#b45309]" aria-hidden="true" />
-              )}
               <span>{preset.label}</span>
             </button>
           ))}
@@ -391,84 +383,58 @@ export function CafeFinderPage() {
                 <IndianRupee className="w-3.5 h-3.5 text-[#1b4d3e]" aria-hidden="true" />
                 <span>5. Typical Budget</span>
               </span>
-              {!canFilterPricing && (
-                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#b45309]">
-                  <Lock className="w-3 h-3" aria-hidden="true" />
-                  Subscribers
-                </span>
-              )}
             </label>
             <select
               id="finder-budget"
-              value={canFilterPricing ? prefs.budget : 'any'}
-              onChange={(e) => {
-                if (!canFilterPricing) {
-                  openUpgradeModal({
-                    featureName: 'Budget Matching Filter',
-                    requiredPlan: 'plus',
-                    description:
-                      'Filter cafes by average spend per person and compare food & beverage menus with an active Cafe Desk subscription.',
-                  });
-                  return;
-                }
-                setPrefs((p) => ({ ...p, budget: e.target.value as FinderBudgetFilter }));
-              }}
+              value={prefs.budget}
+              onChange={(e) =>
+                setPrefs((p) => ({ ...p, budget: e.target.value as FinderBudgetFilter }))
+              }
               className="w-full h-11 px-3 rounded-lg bg-[#faf7f2] border border-[#d6cbba] text-sm font-medium text-[#1c1613] focus:outline-none focus:border-[#b45309]"
             >
               <option value="any">Any budget</option>
-              <option value="under-200">{canFilterPricing ? 'Under ₹200 / person' : '🔒 Under ₹200 (Subscribers)'}</option>
-              <option value="200-350">{canFilterPricing ? '₹200 – ₹350 / person' : '🔒 ₹200 – ₹350 (Subscribers)'}</option>
-              <option value="350-plus">{canFilterPricing ? '₹350+ / Specialty dining' : '🔒 ₹350+ (Subscribers)'}</option>
+              <option value="under-100">Under ₹100 / person</option>
+              <option value="under-200">Under ₹200 / person</option>
+              <option value="under-300">Under ₹300 / person</option>
+              <option value="under-500">Under ₹500 / person</option>
+              <option value="200-350">₹200 – ₹350 / person</option>
+              <option value="350-plus">₹350+ / Specialty dining</option>
             </select>
           </div>
         </div>
 
-        {/* Workspace & Seating Pill Toggles */}
+        {/* Workspace & Seating Facility Toggles */}
         <div className="pt-4 border-t border-[#e6ddd0] flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={() => {
-              if (!canFilterWorkspace) {
-                openUpgradeModal({ featureName: 'Workspace Seating Filters', requiredPlan: 'plus' });
-                return;
-              }
-              setPrefs((p) => ({ ...p, laptopFriendly: !p.laptopFriendly }));
-            }}
-            className={`inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-full border text-xs font-semibold transition-colors ${
-              canFilterWorkspace && prefs.laptopFriendly
+            onClick={() => setPrefs((p) => ({ ...p, laptopFriendly: !p.laptopFriendly }))}
+            className={`inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl border text-xs font-semibold transition-colors ${
+              prefs.laptopFriendly
                 ? 'bg-[#1c1613] text-[#faf7f2] border-[#1c1613]'
                 : 'bg-[#faf7f2] text-[#1c1613] border-[#d6cbba] hover:border-[#b45309]'
             }`}
           >
             <Laptop className="w-4 h-4" aria-hidden="true" />
             <span>Laptop-friendly</span>
-            {!canFilterWorkspace && <Lock className="w-3 h-3" aria-hidden="true" />}
           </button>
 
           <button
             type="button"
-            onClick={() => {
-              if (!canFilterSockets) {
-                openUpgradeModal({ featureName: 'Power Socket Filter', requiredPlan: 'plus' });
-                return;
-              }
-              setPrefs((p) => ({ ...p, chargingSockets: !p.chargingSockets }));
-            }}
-            className={`inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-full border text-xs font-semibold transition-colors ${
-              canFilterSockets && prefs.chargingSockets
+            onClick={() => setPrefs((p) => ({ ...p, chargingSockets: !p.chargingSockets }))}
+            className={`inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl border text-xs font-semibold transition-colors ${
+              prefs.chargingSockets
                 ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
                 : 'bg-[#faf7f2] text-[#1c1613] border-[#d6cbba] hover:border-[#b45309]'
             }`}
           >
             <Plug className="w-4 h-4" aria-hidden="true" />
             <span>Charging sockets</span>
-            {!canFilterSockets && <Lock className="w-3 h-3" aria-hidden="true" />}
           </button>
 
           <button
             type="button"
             onClick={() => setPrefs((p) => ({ ...p, outdoorSeating: !p.outdoorSeating }))}
-            className={`inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-full border text-xs font-semibold transition-colors ${
+            className={`inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl border text-xs font-semibold transition-colors ${
               prefs.outdoorSeating
                 ? 'bg-[#b45309] text-white border-[#b45309]'
                 : 'bg-[#faf7f2] text-[#1c1613] border-[#d6cbba] hover:border-[#b45309]'
@@ -480,33 +446,21 @@ export function CafeFinderPage() {
 
           <button
             type="button"
-            onClick={() => {
-              if (!canFilterWifi) {
-                openUpgradeModal({
-                  featureName: 'Wi-Fi Availability & Speed Filter',
-                  requiredPlan: 'plus',
-                  description:
-                    'Filter cafes by verified customer Wi-Fi availability and measured Mbps speeds with an active subscription.',
-                });
-                return;
-              }
-              setPrefs((p) => ({ ...p, wifiRequired: !p.wifiRequired }));
-            }}
-            className={`inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-full border text-xs font-semibold transition-colors ${
-              canFilterWifi && prefs.wifiRequired
+            onClick={() => setPrefs((p) => ({ ...p, wifiRequired: !p.wifiRequired }))}
+            className={`inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl border text-xs font-semibold transition-colors ${
+              prefs.wifiRequired
                 ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
                 : 'bg-[#faf7f2] text-[#1c1613] border-[#d6cbba] hover:border-[#b45309]'
             }`}
           >
             <Wifi className="w-4 h-4" aria-hidden="true" />
             <span>Wi-Fi required</span>
-            {!canFilterWifi && <Lock className="w-3 h-3" aria-hidden="true" />}
           </button>
 
           <button
             type="button"
             onClick={() => setHiddenGemsOnly((v) => !v)}
-            className={`inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-full border text-xs font-semibold transition-colors ${
+            className={`inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-xl border text-xs font-semibold transition-colors ${
               hiddenGemsOnly
                 ? 'bg-[#b45309] text-white border-[#b45309]'
                 : 'bg-[#faf7f2] text-[#1c1613] border-[#d6cbba] hover:border-[#b45309]'

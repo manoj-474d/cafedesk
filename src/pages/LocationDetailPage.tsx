@@ -10,7 +10,6 @@ import {
   BookOpen,
   Bookmark,
   Briefcase,
-  CalendarCheck,
   Camera,
   Check,
   CheckCircle2,
@@ -58,7 +57,6 @@ import {
 import { CORRECTION_ISSUE_TYPES, getNoiseSummary, NOISE_LABELS } from '../config/constants';
 import {
   getUserAuthHeaders,
-  getUserSessionHeaders,
   locationToLibrarySnapshot,
   resolveApiUrl,
   useAuth,
@@ -85,6 +83,7 @@ import {
   getCafeSourceMeta,
   getStartingPriceLabel,
   getWorkspaceTypesForCafe,
+  isRecentlyUpdatedCafe,
   safeExternalHttpUrl,
   savePendingAuthNext,
   stripInlineRupeePrice,
@@ -187,23 +186,8 @@ export function LocationDetailPage() {
   const [correctionSuccess, setCorrectionSuccess] = useState('');
   const viewedEventKeyRef = useRef<string>('');
 
-  const [bookingOpen, setBookingOpen] = useState(false);
-  const [bookName, setBookName] = useState('');
-  const [bookEmail, setBookEmail] = useState('');
-  const [bookPhone, setBookPhone] = useState('');
-  const [bookWorkspace, setBookWorkspace] = useState('Laptop Desk');
-  const [bookDate, setBookDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [bookSlot, setBookSlot] = useState('09:00 AM - 12:00 PM');
-  const [bookGuests, setBookGuests] = useState(1);
-  const [bookNotes, setBookNotes] = useState('');
-  const [bookingBusy, setBookingBusy] = useState(false);
-  const [bookingError, setBookingError] = useState('');
-  const [bookingSuccessRef, setBookingSuccessRef] = useState('');
-
   useEffect(() => {
     if (user) {
-      setBookName((prev) => prev || user.name || '');
-      setBookEmail((prev) => prev || user.email || '');
       setCorrectionName((prev) => prev || user.name || '');
       setCorrectionEmail((prev) => prev || user.email || '');
     }
@@ -594,9 +578,6 @@ export function LocationDetailPage() {
     setLightboxOpen(false);
     setCollectionMenuOpen(false);
     setCollectionAddedNotice('');
-    setBookingOpen(false);
-    setBookingError('');
-    setBookingSuccessRef('');
     setCorrectionOpen(false);
     setCorrectionSuccess('');
     setCorrectionError('');
@@ -1111,7 +1092,7 @@ export function LocationDetailPage() {
     menu_pricing: isSubscribed,
     amenities: isSubscribed,
     subscriber_benefits: isSubscribed,
-    booking: isSubscribed,
+    booking: false,
   };
   const accessInfo = location.access;
   const unlocked = accessInfo?.unlockedSections ?? defaultUnlocked;
@@ -1134,7 +1115,6 @@ export function LocationDetailPage() {
         plans.find((p) => p.id !== 'free' && p.active)?.id) || 'plus';
 
   const collectionsAllowed = hasPermission('collections');
-  const compareAllowed = hasPermission('compare');
 
   const cafeSnapshot = locationToLibrarySnapshot(location);
   const saved = isCafeSaved(cafeSnapshot.key);
@@ -1345,7 +1325,7 @@ export function LocationDetailPage() {
               <p className="text-xs text-[#5c4e45]">
                 {expiredPlanName ? `Your ${expiredPlanName} plan has ended. ` : ''}
                 Renew your subscription to restore access to Wi-Fi speeds &amp; passwords, socket
-                locations, food menus, prices, and booking.
+                locations, food menus, and itemized prices.
               </p>
             </div>
           </div>
@@ -1384,17 +1364,17 @@ export function LocationDetailPage() {
       <header className="grid grid-cols-1 lg:grid-cols-12 gap-7 sm:gap-8 items-start">
         <div className="lg:col-span-7 space-y-4">
           <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-            <span className="px-2.5 py-1 rounded-full bg-[#fef3c7] text-[#92400e]">
+            <span className="px-2.5 py-1 rounded-lg bg-[#fef3c7] text-[#92400e]">
               {location.city} · {location.area}
             </span>
             {distText && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#ecfdf5] text-[#1b4d3e] font-mono-data">
+              <span className="inline-flex items-center gap-1 text-[#1b4d3e] font-mono-data">
                 <Navigation className="w-3 h-3" aria-hidden="true" />
                 {distText}
               </span>
             )}
             <span
-              className={`px-2.5 py-1 rounded-full ${
+              className={`px-2.5 py-1 rounded-lg ${
                 openStatus === 'open'
                   ? 'bg-[#ecfdf5] text-[#1b4d3e]'
                   : openStatus === 'closed'
@@ -1408,16 +1388,29 @@ export function LocationDetailPage() {
                 ? 'Closed now'
                 : 'Check hours'}
             </span>
-            <span className={`px-2.5 py-1 rounded-full ${sourceMeta.badgeClass}`}>
-              {sourceMeta.label}
-            </span>
+            <span className="text-[#5c4e45] font-medium">{sourceMeta.label}</span>
             {location.category && (
-              <span className="px-2.5 py-1 rounded-full bg-white border border-[#e6ddd0] text-[#1c1613]">
-                {location.category}
+              <>
+                <span aria-hidden="true" className="text-[#a89a8e]">·</span>
+                <span className="text-[#1c1613]">{location.category}</span>
+              </>
+            )}
+            {location.wifi_verified && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#ecfdf5] border border-[#a7f3d0] text-[#1b4d3e]">
+                <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Wi-Fi Verified</span>
               </span>
             )}
-            {location.featured && (
-              <span className="px-2.5 py-1 rounded-full bg-[#1c1613] text-[#f59e0b]">Featured</span>
+            {location.sockets_verified && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#faf7f2] border border-[#e6ddd0] text-[#1c1613]">
+                <Plug className="w-3.5 h-3.5 text-[#b45309]" aria-hidden="true" />
+                <span>Socket Verified</span>
+              </span>
+            )}
+            {isRecentlyUpdatedCafe(location) && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#fef3c7]/60 text-[#92400e]">
+                <span>Recently Updated</span>
+              </span>
             )}
           </div>
 
@@ -1668,11 +1661,7 @@ export function LocationDetailPage() {
                   : 'bg-white border-[#e6ddd0] text-[#1c1613] hover:border-[#b45309]'
               }`}
             >
-              {!compareAllowed ? (
-                <Lock className="w-3.5 h-3.5 text-[#b45309]" aria-hidden="true" />
-              ) : (
-                <GitCompareArrows className="w-4 h-4" aria-hidden="true" />
-              )}
+              <GitCompareArrows className="w-4 h-4" aria-hidden="true" />
               <span>{inCompare ? 'Added to Compare' : 'Compare Cafe'}</span>
             </button>
 
@@ -1991,13 +1980,13 @@ export function LocationDetailPage() {
         !unlocked.workspace_details &&
         !unlocked.menu_pricing ? (
           <PremiumLockCard
-            title="Wi-Fi, Power Sockets & Workspace Specs"
-            description="Verified Wi-Fi speeds, Wi-Fi passwords, charging socket availability, acoustic noise ratings, seating capacity, and average budget are reserved for active subscribers."
+            title="Unlock More Cafe Details"
+            description="Find the perfect workspace with CafeDesk Premium. Unlock verified Wi-Fi speeds & passwords, charging socket counts, acoustic ratings, and itemized menu pricing."
             previewHints={[
               'Wi-Fi speed & credentials',
-              'Power socket availability & locations',
+              'Charging socket counts & locations',
               'Acoustic noise & desk suitability',
-              'Average spend per person',
+              'Itemized food & beverage prices',
             ]}
             lockReason={lockReason}
             allowedPlanIds={allowedPlanIds}
@@ -2108,7 +2097,7 @@ export function LocationDetailPage() {
                     {location.price_range ||
                       (location.avg_cost_per_person !== null
                         ? `₹${location.avg_cost_per_person} avg`
-                        : startingPrice)}
+                        : 'Price not available')}
                   </dd>
                   {location.price_range && location.avg_cost_per_person !== null && (
                     <p className="text-xs text-[#5c4e45] font-mono-data">
@@ -2218,40 +2207,24 @@ export function LocationDetailPage() {
                 <div className="bg-white rounded-2xl border border-[#e6ddd0] p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div className="space-y-2">
                     <p className="text-xs font-semibold uppercase tracking-wider text-[#1b4d3e]">
-                      Workspace Options &amp; Seat Availability
+                      Workspace Seating Options
                     </p>
                     <div className="flex flex-wrap gap-2">
                       {workspaceTypes.map((wt) => (
                         <span
                           key={wt}
-                          className="px-3 py-1 rounded-full bg-[#faf7f2] border border-[#e6ddd0] text-xs font-medium text-[#1c1613]"
+                          className="px-3 py-1 rounded-xl bg-[#faf7f2] border border-[#e6ddd0] text-xs font-medium text-[#1c1613]"
                         >
                           {wt}
                         </span>
                       ))}
                       {location.seating_info && (
-                        <span className="px-3 py-1 rounded-full bg-[#ecfdf5] text-[#1b4d3e] text-xs font-semibold">
+                        <span className="px-3 py-1 rounded-xl bg-[#ecfdf5] text-[#1b4d3e] text-xs font-semibold">
                           {location.seating_info}
                         </span>
                       )}
                     </div>
                   </div>
-
-                  {settings.bookings_enabled && unlocked.booking && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBookingOpen(true);
-                        document
-                          .getElementById('reserve-workspace-card')
-                          ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                      }}
-                      className="shrink-0 inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#b45309] hover:bg-[#92400e] text-white text-xs font-semibold transition-colors"
-                    >
-                      <CalendarCheck className="w-4 h-4" aria-hidden="true" />
-                      <span>Check Available Seats &amp; Book</span>
-                    </button>
-                  )}
                 </div>
               </>
             ) : (
@@ -2330,8 +2303,8 @@ export function LocationDetailPage() {
                   {!unlocked.menu_pricing && (
                     <PremiumLockCard
                       compact
-                      title="Unlock Item Prices (From ₹79/mo)"
-                      description="Popular items and food & beverage offerings are visible on your Free Explorer account. Subscribe to Cafe Desk Plus (starting at ₹79/month) to see verified prices for specific items."
+                      title="Unlock More Cafe Details"
+                      description="Find the perfect workspace with CafeDesk Premium. Unlock verified food & beverage item prices starting at ₹79/month."
                       lockReason={lockReason}
                       allowedPlanIds={allowedPlanIds}
                     />
@@ -3405,8 +3378,8 @@ export function LocationDetailPage() {
           {/* Subscriber Benefits, Student Perks & Offers */}
           {!unlocked.subscriber_benefits ? (
             <PremiumLockCard
-              title="Subscriber Benefits, Perks & Offers"
-              description="Unlock member-only workspace perks, partner discounts, student deals, and cafe offers with an active Cafe Desk subscription."
+              title="Unlock More Cafe Details"
+              description="Find the perfect workspace with CafeDesk Premium. Unlock member-only perks, partner discounts, student deals, and cafe offers."
               previewHints={['Member-only partner offers', 'Student & creator discounts']}
               lockReason={lockReason}
               allowedPlanIds={allowedPlanIds}
@@ -3642,251 +3615,6 @@ export function LocationDetailPage() {
                 </p>
               )}
           </div>
-
-          {/* Workspace Reservation Card */}
-          {settings.bookings_enabled && (
-            <div
-              id="reserve-workspace-card"
-              className="bg-white rounded-2xl border border-[#e6ddd0] p-6 space-y-4"
-            >
-              <div className="space-y-1">
-                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#1b4d3e]">
-                  <CalendarCheck className="w-4 h-4" aria-hidden="true" />
-                  <span>Workspace Reservation</span>
-                </div>
-                <h2 className="font-serif-display text-xl font-bold text-[#1c1613]">
-                  Reserve a Workspace / Seat
-                </h2>
-                <p className="text-xs text-[#5c4e45]">
-                  {settings.booking_policy_note ||
-                    'Book a laptop desk, quiet study seat, or meeting table with instant reference confirmation.'}
-                </p>
-              </div>
-
-              {!unlocked.booking ? (
-                <PremiumLockCard
-                  compact
-                  title="Booking Available for Subscribers"
-                  description="Activate an active subscription to reserve laptop desks, quiet study seats, or meeting booths."
-                  lockReason={lockReason}
-                  allowedPlanIds={allowedPlanIds}
-                />
-              ) : bookingSuccessRef ? (
-                <div className="p-4 rounded-xl bg-[#ecfdf5] border border-[#a7f3d0] space-y-2 text-xs text-[#1c1613]">
-                  <p className="font-semibold flex items-center gap-1.5 text-[#1b4d3e]">
-                    <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span>Booking Request Received!</span>
-                  </p>
-                  <p>
-                    Reference:{' '}
-                    <span className="font-mono-data font-bold">{bookingSuccessRef}</span> for{' '}
-                    {location.name} on {bookDate} ({bookSlot}).
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setBookingSuccessRef('');
-                      setBookingOpen(true);
-                    }}
-                    className="font-semibold text-[#1b4d3e] underline underline-offset-2"
-                  >
-                    Make another reservation
-                  </button>
-                </div>
-              ) : !bookingOpen ? (
-                <button
-                  type="button"
-                  onClick={() => setBookingOpen(true)}
-                  className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#1c1613] hover:bg-[#b45309] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
-                >
-                  <CalendarCheck className="w-4 h-4" aria-hidden="true" />
-                  <span>Book a Desk or Seat</span>
-                </button>
-              ) : (
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    setBookingBusy(true);
-                    setBookingError('');
-                    try {
-                      const res = await fetch('/api/bookings', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json', ...getUserSessionHeaders() },
-                        credentials: 'include',
-                        body: JSON.stringify({
-                          cafe_id: location.id,
-                          cafe_name: location.name,
-                          customer_name: bookName,
-                          customer_email: bookEmail,
-                          customer_phone: bookPhone,
-                          workspace_type: bookWorkspace,
-                          booking_date: bookDate,
-                          time_slot: bookSlot,
-                          guests_count: bookGuests,
-                          notes: bookNotes,
-                        }),
-                      });
-                      const data = (await res.json().catch(() => ({}))) as {
-                        ok?: boolean;
-                        booking?: { booking_ref?: string };
-                        error?: string;
-                        code?: string;
-                      };
-                      if (!res.ok) {
-                        setBookingError(data.error || 'Could not submit reservation.');
-                        if (
-                          res.status === 403 &&
-                          (data.code === 'SUBSCRIPTION_REQUIRED' ||
-                            data.code === 'SUBSCRIPTION_EXPIRED')
-                        ) {
-                          openCheckout(renewPlanId);
-                        }
-                        return;
-                      }
-                      setBookingSuccessRef(data.booking?.booking_ref || 'CONFIRMED');
-                      setBookingOpen(false);
-                      setBookNotes('');
-                    } catch {
-                      setBookingError('Network error submitting reservation.');
-                    } finally {
-                      setBookingBusy(false);
-                    }
-                  }}
-                  className="space-y-3 text-xs pt-3 border-t border-[#e6ddd0]"
-                >
-                  {bookingError && (
-                    <div className="p-2.5 rounded-xl bg-[#fef2f2] border border-[#fecaca] text-[#991b1b] font-medium">
-                      {bookingError}
-                    </div>
-                  )}
-
-                  <div>
-                    <label className="block font-medium text-[#5c4e45] mb-1">Full Name *</label>
-                    <input
-                      type="text"
-                      required
-                      value={bookName}
-                      onChange={(e) => setBookName(e.target.value)}
-                      placeholder="Your name"
-                      className="w-full h-11 px-3 rounded-xl bg-[#faf7f2] border border-[#d6cbba] text-xs text-[#1c1613]"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div>
-                      <label className="block font-medium text-[#5c4e45] mb-1">Email *</label>
-                      <input
-                        type="email"
-                        required={!bookPhone.trim()}
-                        value={bookEmail}
-                        onChange={(e) => setBookEmail(e.target.value)}
-                        placeholder="you@example.com"
-                        className="w-full h-11 px-3 rounded-xl bg-[#faf7f2] border border-[#d6cbba] text-xs text-[#1c1613]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-medium text-[#5c4e45] mb-1">Phone</label>
-                      <input
-                        type="tel"
-                        value={bookPhone}
-                        onChange={(e) => setBookPhone(e.target.value)}
-                        placeholder="+91 98..."
-                        className="w-full h-11 px-3 rounded-xl bg-[#faf7f2] border border-[#d6cbba] text-xs text-[#1c1613]"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div>
-                      <label className="block font-medium text-[#5c4e45] mb-1">Date *</label>
-                      <input
-                        type="date"
-                        required
-                        min={new Date().toISOString().slice(0, 10)}
-                        value={bookDate}
-                        onChange={(e) => setBookDate(e.target.value)}
-                        className="w-full h-11 px-3 rounded-xl bg-[#faf7f2] border border-[#d6cbba] text-xs font-mono-data text-[#1c1613]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-medium text-[#5c4e45] mb-1">Time Slot *</label>
-                      <select
-                        value={bookSlot}
-                        onChange={(e) => setBookSlot(e.target.value)}
-                        className="w-full h-11 px-3 rounded-xl bg-[#faf7f2] border border-[#d6cbba] text-xs text-[#1c1613]"
-                      >
-                        <option value="09:00 AM - 12:00 PM">09:00 AM - 12:00 PM</option>
-                        <option value="12:00 PM - 03:00 PM">12:00 PM - 03:00 PM</option>
-                        <option value="03:00 PM - 06:00 PM">03:00 PM - 06:00 PM</option>
-                        <option value="06:00 PM - 09:00 PM">06:00 PM - 09:00 PM</option>
-                        <option value="Full Day (09:00 AM - 07:00 PM)">Full Day (9 AM - 7 PM)</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div>
-                      <label className="block font-medium text-[#5c4e45] mb-1">Workspace</label>
-                      <select
-                        value={bookWorkspace}
-                        onChange={(e) => setBookWorkspace(e.target.value)}
-                        className="w-full h-11 px-3 rounded-xl bg-[#faf7f2] border border-[#d6cbba] text-xs text-[#1c1613]"
-                      >
-                        <option value="Laptop Desk">Laptop Desk</option>
-                        <option value="Quiet Study Zone">Quiet Study Zone</option>
-                        <option value="Meeting Booth">Meeting Booth</option>
-                        <option value="Casual & Budget Seating">Casual &amp; Budget Seating</option>
-                        <option value="Window Bar Counter">Window Bar Counter</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block font-medium text-[#5c4e45] mb-1">
-                        Seats (Max {settings.booking_max_guests || 8})
-                      </label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={settings.booking_max_guests || 8}
-                        value={bookGuests}
-                        onChange={(e) => setBookGuests(Number(e.target.value))}
-                        className="w-full h-11 px-3 rounded-xl bg-[#faf7f2] border border-[#d6cbba] text-xs font-mono-data text-[#1c1613]"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block font-medium text-[#5c4e45] mb-1">
-                      Preferences / Socket Note
-                    </label>
-                    <input
-                      type="text"
-                      value={bookNotes}
-                      onChange={(e) => setBookNotes(e.target.value)}
-                      placeholder="Near power socket, quiet corner..."
-                      className="w-full h-11 px-3 rounded-xl bg-[#faf7f2] border border-[#d6cbba] text-xs text-[#1c1613]"
-                    />
-                  </div>
-
-                  <div className="flex items-center gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setBookingOpen(false)}
-                      className="min-h-[42px] px-4 rounded-xl border border-[#e6ddd0] bg-[#faf7f2] text-[#1c1613] font-semibold"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={bookingBusy}
-                      className="flex-1 min-h-[42px] px-4 rounded-xl bg-[#b45309] hover:bg-[#92400e] text-white font-semibold transition-colors"
-                    >
-                      {bookingBusy ? 'Submitting...' : 'Confirm Reservation'}
-                    </button>
-                  </div>
-                </form>
-              )}
-            </div>
-          )}
         </aside>
       </div>
 
@@ -4016,21 +3744,7 @@ export function LocationDetailPage() {
           )}
         </button>
 
-        {settings.bookings_enabled && unlocked.booking ? (
-          <button
-            type="button"
-            onClick={() => {
-              setBookingOpen(true);
-              document
-                .getElementById('reserve-workspace-card')
-                ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }}
-            className="flex-1 min-h-[44px] px-3 rounded-xl bg-[#b45309] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
-          >
-            <CalendarCheck className="w-4 h-4" aria-hidden="true" />
-            <span>Book Desk</span>
-          </button>
-        ) : !unlocked.wifi_details || !unlocked.menu_pricing ? (
+        {!unlocked.wifi_details || !unlocked.menu_pricing ? (
           <button
             type="button"
             onClick={() =>

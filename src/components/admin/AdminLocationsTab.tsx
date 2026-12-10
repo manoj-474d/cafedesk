@@ -42,7 +42,6 @@ const SECTION_OVERRIDE_FIELDS: Array<{ key: AccessSectionKey; label: string }> =
   { key: 'menu_pricing', label: 'Menu Prices' },
   { key: 'amenities', label: 'Amenities & Best-For' },
   { key: 'subscriber_benefits', label: 'Subscriber Benefits' },
-  { key: 'booking', label: 'Workspace Booking' },
 ];
 
 interface AdminLocationsTabProps {
@@ -113,6 +112,8 @@ const EMPTY_LOCATION: LocationItem = {
   avoid_if: null,
   student_discount: null,
   verified: false,
+  wifi_verified: false,
+  sockets_verified: false,
   featured: false,
   published: true,
   display_order: 12,
@@ -307,7 +308,7 @@ export function AdminLocationsTab({
 
   const handleQuickToggle = async (
     loc: LocationItem,
-    field: 'published' | 'featured' | 'verified'
+    field: 'published' | 'featured' | 'verified' | 'wifi_verified' | 'sockets_verified'
   ) => {
     await fetch(`/api/admin/cafes/${encodeURIComponent(loc.id)}`, {
       method: 'PUT',
@@ -608,6 +609,32 @@ export function AdminLocationsTab({
                           <Star className="w-3 h-3" />
                           <span>Featured</span>
                         </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleQuickToggle(loc, 'wifi_verified')}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] font-semibold ${
+                            loc.wifi_verified
+                              ? 'bg-[#ecfdf5] border-[#a7f3d0] text-[#1b4d3e]'
+                              : 'bg-white border-[#cbd5e1] text-[#64748b]'
+                          }`}
+                        >
+                          <Wifi className="w-3 h-3" />
+                          <span>Wi-Fi Verified</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleQuickToggle(loc, 'sockets_verified')}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] font-semibold ${
+                            loc.sockets_verified
+                              ? 'bg-[#ecfdf5] border-[#a7f3d0] text-[#1b4d3e]'
+                              : 'bg-white border-[#cbd5e1] text-[#64748b]'
+                          }`}
+                        >
+                          <Zap className="w-3 h-3" />
+                          <span>Socket Verified</span>
+                        </button>
                       </div>
                     </td>
                     <td className="py-3 px-4 text-right whitespace-nowrap">
@@ -719,6 +746,30 @@ export function AdminLocationsTab({
                   >
                     <Star className="w-3 h-3" />
                     <span>Featured</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickToggle(loc, 'wifi_verified')}
+                    className={`min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1 rounded border text-[11px] font-semibold ${
+                      loc.wifi_verified
+                        ? 'bg-[#ecfdf5] border-[#a7f3d0] text-[#1b4d3e]'
+                        : 'bg-white border-[#cbd5e1] text-[#64748b]'
+                    }`}
+                  >
+                    <Wifi className="w-3 h-3" />
+                    <span>Wi-Fi Verified</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickToggle(loc, 'sockets_verified')}
+                    className={`min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1 rounded border text-[11px] font-semibold ${
+                      loc.sockets_verified
+                        ? 'bg-[#ecfdf5] border-[#a7f3d0] text-[#1b4d3e]'
+                        : 'bg-white border-[#cbd5e1] text-[#64748b]'
+                    }`}
+                  >
+                    <Zap className="w-3 h-3" />
+                    <span>Socket Verified</span>
                   </button>
                 </div>
 
@@ -1904,6 +1955,26 @@ export function AdminLocationsTab({
                     className="accent-[#1d4ed8]"
                   />
                   <span>Verified audit</span>
+                </label>
+
+                <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editing.wifi_verified)}
+                    onChange={(e) => setEditing({ ...editing, wifi_verified: e.target.checked })}
+                    className="accent-[#1b4d3e]"
+                  />
+                  <span>Wi-Fi Verified</span>
+                </label>
+
+                <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editing.sockets_verified)}
+                    onChange={(e) => setEditing({ ...editing, sockets_verified: e.target.checked })}
+                    className="accent-[#1b4d3e]"
+                  />
+                  <span>Socket Verified</span>
                 </label>
 
                 <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">

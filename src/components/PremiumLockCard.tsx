@@ -83,7 +83,7 @@ export function PremiumLockCard({
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1.5 min-w-0">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#1c1613] text-[#faf7f2] text-[11px] font-semibold">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1c1613] text-[#faf7f2] text-[11px] font-semibold">
             {resolvedReason === 'expired' ? (
               <>
                 <AlertTriangle className="w-3 h-3 text-[#f59e0b]" aria-hidden="true" />
@@ -97,21 +97,21 @@ export function PremiumLockCard({
             ) : (
               <>
                 <Lock className="w-3 h-3 text-[#f59e0b]" aria-hidden="true" />
-                <span>Subscribers Only</span>
+                <span>CafeDesk Premium</span>
               </>
             )}
           </div>
 
           <h3 className="font-serif-display text-lg sm:text-xl font-bold text-[#1c1613]">
-            {title}
+            {title || 'Unlock More Cafe Details'}
           </h3>
 
           <p className="text-xs sm:text-sm text-[#5c4e45] leading-relaxed">
             {resolvedReason === 'expired' ? (
               <>
                 Your subscription{expiredPlanName ? ` (${expiredPlanName})` : ''} has expired. Renew
-                your plan to immediately restore access to Wi-Fi details, socket info, food menus,
-                and pricing.
+                your plan to immediately restore access to verified Wi-Fi speeds, socket info, and
+                full menu pricing.
               </>
             ) : resolvedReason === 'suspended' ? (
               'Your subscription access is currently suspended. Please contact our support team to restore your membership.'
@@ -119,10 +119,10 @@ export function PremiumLockCard({
               `This section requires ${restrictedPlanNames.join(' or ')}. Upgrade your active plan to unlock.`
             ) : resolvedReason === 'guest' ? (
               description ||
-              'Sign in and activate a Cafe Desk subscription to unlock verified Wi-Fi speeds, socket locations, full food & beverage pricing, and booking.'
+              'Find the perfect workspace with CafeDesk Premium. Sign in to unlock verified Wi-Fi speeds, charging socket counts, and full food & beverage pricing.'
             ) : (
               description ||
-              'You are signed in on the Free Explorer tier. Subscribe to a Cafe Desk Plus plan to unlock this section.'
+              'Find the perfect workspace with CafeDesk Premium. Subscribe to Cafe Desk Plus to unlock verified Wi-Fi speeds, charging sockets, and itemized menu pricing.'
             )}
           </p>
 

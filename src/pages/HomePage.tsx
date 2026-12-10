@@ -68,6 +68,7 @@ import { CafeAutocompleteSearch } from '../components/CafeAutocompleteSearch';
 import { InteractiveCafeMap } from '../components/InteractiveCafeMap';
 import { LocationCard } from '../components/LocationCard';
 import { ResilientPhoto } from '../components/ResilientPhoto';
+import { trackPlatformEvent } from '../utils/analytics';
 import type { HomepageSectionKey, LocationItem } from '../types/cms';
 
 export function HomePage() {
@@ -113,12 +114,21 @@ export function HomePage() {
   const [mapFocusCenter, setMapFocusCenter] = useState<{ lat: number; lng: number } | null>(null);
 
   const [homeDirLimit, setHomeDirLimit] = useState(12);
+  const [matchPurpose, setMatchPurpose] = useState<'studying' | 'working' | 'meeting' | 'relaxing'>('studying');
+  const [matchBudget, setMatchBudget] = useState<'any' | 'under-100' | 'under-200' | 'under-300' | 'under-500'>('under-200');
+  const [matchArea, setMatchArea] = useState('');
+  const [matchWifi, setMatchWifi] = useState(true);
+  const [matchSockets, setMatchSockets] = useState(true);
 
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [newsletterState, setNewsletterState] = useState<'idle' | 'submitting' | 'sent' | 'error'>(
     'idle'
   );
   const [newsletterMsg, setNewsletterMsg] = useState('');
+
+  useEffect(() => {
+    trackPlatformEvent('homepage_visit', 'Home', '/');
+  }, []);
 
   const [userPrefs, setUserPrefs] = useState<{
     favourite_areas: string[];
@@ -203,7 +213,7 @@ export function HomePage() {
     const usedIds = new Set<string>();
     const usedBrands = new Set<string>();
 
-    const isAvailable = (loc: LocationItem): boolean => {
+    const isFresh = (loc: LocationItem): boolean => {
       if (usedIds.has(loc.id)) return false;
       const bk = getCafeBrandKey(loc.name);
       if (bk && usedBrands.has(bk)) return false;
@@ -221,16 +231,25 @@ export function HomePage() {
       maxCount: number
     ): ShelfCard[] => {
       const picked: ShelfCard[] = [];
+      const pickedIds = new Set<string>();
       for (const item of candidates) {
         if (picked.length >= maxCount) break;
-        if (!isAvailable(item.loc)) continue;
+        if (!isFresh(item.loc) || pickedIds.has(item.loc.id)) continue;
         markUsed(item.loc);
+        pickedIds.add(item.loc.id);
         picked.push({ loc: item.loc, matchedItems: item.matchedItems });
+      }
+      if (picked.length < maxCount) {
+        for (const item of candidates) {
+          if (picked.length >= maxCount) break;
+          if (pickedIds.has(item.loc.id)) continue;
+          pickedIds.add(item.loc.id);
+          picked.push({ loc: item.loc, matchedItems: item.matchedItems });
+        }
       }
       return picked;
     };
 
-    // Master list: server already orders lowest-budget -> upper-budget; compareCafesBudgetFirst refines when prices are unlocked
     const indexMap = new Map<string, number>();
     effectiveLocations.forEach((loc, idx) => indexMap.set(loc.id, idx));
 
@@ -243,7 +262,6 @@ export function HomePage() {
 
     const sortedCurated = [...effectiveLocations].sort(sortPreservingBudget);
 
-    // Optional live Google Places shelf (only places not duplicating curated brands)
     const liveOnlyCards: ShelfCard[] = takeUnique(
       liveConvertedPlaces
         .filter((gp) => gp.isLiveGooglePlace)
@@ -251,176 +269,118 @@ export function HomePage() {
       3
     );
 
-    // 1. Tea & Chai Corners
-    const teaShelfCards = takeUnique(
-      sortedCurated
-        .map((loc) => {
-          const match = matchCafeToFoodSearch(loc, 'tea');
-          const matched = menuPricingUnlocked
-            ? match.matchedItems.filter((m) => m.priceInr !== null && m.priceInr <= 30)
-            : match.matchedItems;
-          return {
-            loc,
-            matchedItems: matched,
-            matchedOk: menuPricingUnlocked
-              ? matched.length > 0
-              : match.matched && /tea|chai|kaapi/i.test(`${loc.name} ${loc.category || ''} ${loc.popular_items.join(' ')}`),
-            minTea: matched.length && matched[0].priceInr !== null ? Math.min(...matched.map((i) => i.priceInr ?? 999)) : 999,
-          };
-        })
-        .filter((x) => x.matchedOk)
-        .sort((a, b) => sortPreservingBudget(a.loc, b.loc) || a.minTea - b.minTea),
+    // 1. Trending Cafes in Bengaluru
+    const trendingCards = takeUnique(
+      [...effectiveLocations]
+        .filter((loc) => isTrendingCafe(loc) || loc.featured || (loc.rating ?? 0) >= 4.2)
+        .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || (b.rating_count ?? 0) - (a.rating_count ?? 0))
+        .map((loc) => ({ loc })),
       3
     );
 
-    // 2. Bakeries & Quick Snacks
-    const bakerySnackCards = takeUnique(
-      sortedCurated
-        .map((loc) => {
-          const entries = extractCafeMenuEntries(loc);
-          const matched = menuPricingUnlocked
-            ? entries.filter((e) => e.priceInr !== null && e.priceInr <= 50)
-            : entries.filter((e) =>
-                /bakery|puff|bun|cake|pastry|snack|samosa|vada|biscuit/i.test(`${e.name} ${e.category}`)
-              );
-          const isBakeryOrSnack =
-            /bakery|snack/i.test(`${loc.name} ${loc.category || ''} ${loc.verdict}`) ||
-            matched.length > 0;
-          const withinTier = !menuPricingUnlocked || (loc.avg_cost_per_person ?? 999) <= 150;
-          return { loc, matchedItems: matched, ok: isBakeryOrSnack && withinTier };
-        })
-        .filter((x) => x.ok)
-        .sort((a, b) => sortPreservingBudget(a.loc, b.loc)),
-      3
-    );
-
-    // 3. Student-Friendly Chai & Casual Food
-    const studentValueCards = takeUnique(
-      sortedCurated
-        .map((loc) => {
-          const entries = extractCafeMenuEntries(loc);
-          const matched = menuPricingUnlocked
-            ? entries.filter((e) => e.priceInr !== null && e.priceInr <= 100).sort((a, b) => (a.priceInr ?? 999) - (b.priceInr ?? 999))
-            : entries;
-          const ok = menuPricingUnlocked
-            ? matched.length > 0 && (loc.avg_cost_per_person ?? 999) <= 175
-            : loc.modes.includes('budget') || loc.best_for.some((b) => /student|budget|quick/i.test(b));
-          return { loc, matchedItems: matched, ok };
-        })
-        .filter((x) => x.ok)
-        .sort((a, b) => sortPreservingBudget(a.loc, b.loc)),
-      3
-    );
-
-    // 4. Coffee Shops & Filter Kaapi
-    const coffeeKaapiCards = takeUnique(
-      sortedCurated
-        .map((loc) => ({ loc, match: matchCafeToFoodSearch(loc, 'coffee') }))
-        .filter(
-          (x) =>
-            (!menuPricingUnlocked || (x.loc.avg_cost_per_person ?? 999) <= 190) &&
-            (x.match.matched || /coffee|kaapi|brew/i.test(`${x.loc.name} ${x.loc.verdict}`))
-        )
-        .sort((a, b) => sortPreservingBudget(a.loc, b.loc))
-        .map((x) => ({ loc: x.loc, matchedItems: x.match.matchedItems })),
-      3
-    );
-
-    // 5. Desserts, Pastries & Sweet Corners
-    const dessertCards = takeUnique(
-      sortedCurated
-        .map((loc) => ({ loc, match: matchCafeToFoodSearch(loc, 'dessert') }))
-        .filter(
-          (x) =>
-            (!menuPricingUnlocked || (x.loc.avg_cost_per_person ?? 999) <= 280) &&
-            (x.match.matched ||
-              Boolean(x.loc.desserts_price) ||
-              /dessert|pastry|cake|brownie|waffle|cheesecake|ice cream|gelato/i.test(
-                `${x.loc.name} ${x.loc.category || ''} ${x.loc.popular_items.join(' ')} ${x.loc.verdict}`
-              ))
-        )
-        .map((x) => ({ loc: x.loc, matchedItems: x.match.matchedItems })),
-      3
-    );
-
-    // 6. Burgers, Fries & Casual Hangouts
-    const hangoutCards = takeUnique(
+    // 2. Best Cafes for Students
+    const studentCards = takeUnique(
       sortedCurated
         .filter(
           (loc) =>
-            (!menuPricingUnlocked || (loc.avg_cost_per_person ?? 999) <= 230) &&
-            /burger|sandwich|fries|maggi|shake|hangout|tea|snack/i.test(
-              `${loc.name} ${loc.category || ''} ${loc.popular_items.join(' ')} ${loc.verdict}`
-            )
+            loc.suitable_for_studying === 'yes' ||
+            loc.modes.includes('calm') ||
+            loc.modes.includes('budget') ||
+            loc.best_for.some((b) => /student|study|college|budget/i.test(b))
         )
         .map((loc) => ({
           loc,
           matchedItems: menuPricingUnlocked
-            ? extractCafeMenuEntries(loc).filter((e) => e.priceInr !== null && e.priceInr <= 150)
-            : extractCafeMenuEntries(loc),
+            ? extractCafeMenuEntries(loc).filter((e) => e.priceInr !== null && e.priceInr <= 120)
+            : [],
         })),
       3
     );
 
-    // 7. Breakfast & Neighbourhood Bites
-    const breakfastCards = takeUnique(
+    // 3. Work-Friendly Cafes
+    const workFriendlyCards = takeUnique(
       sortedCurated
-        .filter((loc) => !menuPricingUnlocked || (loc.avg_cost_per_person ?? 999) <= 255)
+        .filter(
+          (loc) =>
+            loc.laptop_friendly ||
+            loc.suitable_for_working === 'yes' ||
+            loc.modes.includes('work')
+        )
+        .sort((a, b) => (b.wifi_mbps ?? 0) - (a.wifi_mbps ?? 0))
+        .map((loc) => ({ loc })),
+      3
+    );
+
+    // 4. Affordable Cafes
+    const affordableCards = takeUnique(
+      sortedCurated
+        .filter(
+          (loc) =>
+            loc.modes.includes('budget') ||
+            (loc.avg_cost_per_person !== null && loc.avg_cost_per_person <= 250) ||
+            Boolean(loc.tea_price || loc.coffee_price)
+        )
+        .sort(compareCafesBudgetFirst)
         .map((loc) => ({
           loc,
           matchedItems: menuPricingUnlocked
             ? extractCafeMenuEntries(loc)
-                .filter((e) => e.priceInr !== null && e.priceInr <= 120)
+                .filter((e) => e.priceInr !== null && e.priceInr <= 100)
                 .sort((a, b) => (a.priceInr ?? 999) - (b.priceInr ?? 999))
-            : extractCafeMenuEntries(loc),
+            : [],
         })),
       3
     );
 
-    // 8. Family-Friendly & All-Day Neighbourhood Cafes
-    const familyFriendlyCards = takeUnique(
-      sortedCurated
-        .filter((loc) => isFamilyFriendlyCafe(loc))
+    // 5. Cafes with Wi-Fi
+    const wifiCards = takeUnique(
+      [...effectiveLocations]
+        .filter((loc) => loc.wifi_available === 'yes' || (loc.wifi_mbps !== null && loc.wifi_mbps > 0))
+        .sort((a, b) => (b.wifi_verified ? 1 : 0) - (a.wifi_verified ? 1 : 0) || (b.wifi_mbps ?? 0) - (a.wifi_mbps ?? 0))
         .map((loc) => ({ loc })),
       3
     );
 
-    // 9. Everyday Neighbourhood Cafes & Bakeries
-    const everydayWorkCafes = takeUnique(
-      sortedCurated
-        .filter((loc) => !menuPricingUnlocked || (loc.avg_cost_per_person ?? 999) <= 275)
+    // 6. Cafes with Charging Sockets
+    const socketCards = takeUnique(
+      [...effectiveLocations]
+        .filter(
+          (loc) =>
+            loc.charging_sockets === 'yes' ||
+            loc.sockets_claimed ||
+            (loc.sockets_count !== null && loc.sockets_count > 0)
+        )
+        .sort((a, b) => (b.sockets_verified ? 1 : 0) - (a.sockets_verified ? 1 : 0) || (b.sockets_count ?? 0) - (a.sockets_count ?? 0))
         .map((loc) => ({ loc })),
       3
     );
 
-    // 10. Everyday Coffee & Study Hangouts
-    const midBudgetCafes = takeUnique(
-      sortedCurated
-        .filter((loc) => !menuPricingUnlocked || (loc.avg_cost_per_person ?? 999) <= 310)
+    // 7. Popular Cafes Near You
+    const nearYouCards = takeUnique(
+      [...combinedLocalCafes]
+        .sort((a, b) => {
+          if (userLocation) {
+            const da = a.distanceKm ?? Number.MAX_SAFE_INTEGER;
+            const db = b.distanceKm ?? Number.MAX_SAFE_INTEGER;
+            if (da !== db) return da - db;
+          }
+          return (b.rating_count ?? 0) - (a.rating_count ?? 0) || (b.rating ?? 0) - (a.rating ?? 0);
+        })
         .map((loc) => ({ loc })),
       3
     );
 
-    // 11. Specialty Roasters & Quiet Study Lounges
-    const specialtyRoasters = takeUnique(
-      sortedCurated
-        .filter((loc) => !menuPricingUnlocked || (loc.avg_cost_per_person ?? 999) <= 360)
+    // 8. Recently Added Cafes
+    const recentAddedCards = takeUnique(
+      [...effectiveLocations]
+        .sort((a, b) => {
+          const da = a.last_verified_date ? Date.parse(a.last_verified_date) || 0 : (a.updated_at ?? 0);
+          const db = b.last_verified_date ? Date.parse(b.last_verified_date) || 0 : (b.updated_at ?? 0);
+          if (db !== da) return db - da;
+          return (isRecentlyAddedCafe(b) ? 1 : 0) - (isRecentlyAddedCafe(a) ? 1 : 0);
+        })
         .map((loc) => ({ loc })),
       3
-    );
-
-    // 12. New & Recently Verified Bengaluru Cafes
-    const recentVerifiedCards = takeUnique(
-      sortedCurated
-        .filter((loc) => isRecentlyAddedCafe(loc))
-        .map((loc) => ({ loc })),
-      3
-    );
-
-    // 13. All Remaining Unique Bengaluru Cafes (preserving lowest-to-upper budget order)
-    const remainingUpperCafes = takeUnique(
-      sortedCurated.map((loc) => ({ loc })),
-      sortedCurated.length
     );
 
     const shelves: DiscoveryShelf[] = [
@@ -429,7 +389,7 @@ export function HomePage() {
             {
               id: 'live-google-places',
               eyebrow: 'Live Google Maps Discovery',
-              title: 'Live Local Cafes & Tea Shops Near You',
+              title: 'Live Local Cafes Near You',
               subtitle: 'Real-time local spots fetched from Google Maps around your selected area.',
               to: '/discover?nearby=1',
               showLiveButton: true,
@@ -438,164 +398,71 @@ export function HomePage() {
           ]
         : []),
       {
-        id: 'tea-under-30',
-        eyebrow: menuPricingUnlocked
-          ? 'Lowest Budget · From ₹15 · ₹100–₹150 Avg'
-          : 'Neighbourhood Chai & Tea Spots',
-        title: menuPricingUnlocked
-          ? 'Tea Under ₹30 & Neighbourhood Chai Corners'
-          : 'Local Tea & Neighbourhood Chai Corners',
-        subtitle: menuPricingUnlocked
-          ? 'Verified ginger tea, masala chai, and dum tea starting at ₹15 across Bengaluru.'
-          : 'Popular ginger tea, masala chai, and dum tea spots across Bengaluru. Subscribe from ₹79/mo to unlock item prices.',
-        to: menuPricingUnlocked ? '/discover?q=Tea+under+%E2%82%B930' : '/discover?q=Tea',
-        showLiveButton: liveOnlyCards.length === 0,
-        cards: teaShelfCards,
+        id: 'trending-cafes-bengaluru',
+        eyebrow: '01 · Citywide Favourites',
+        title: 'Trending Cafes in Bengaluru',
+        subtitle: 'Highly visited coffeehouses, student corners, and work-friendly hangouts right now.',
+        to: '/discover?collection=trending',
+        cards: trendingCards,
       },
       {
-        id: 'bakery-snacks-under-50',
-        eyebrow: menuPricingUnlocked
-          ? 'Budget Tier · From ₹30 · ₹100 Avg'
-          : 'Local Bakeries & Quick Bites',
-        title: menuPricingUnlocked
-          ? 'Bakeries & Quick Snacks Under ₹50'
-          : 'Iyengar Bakeries & Quick Snack Corners',
-        subtitle:
-          'Classic Iyengar bakeries, khara buns, puffs, and local tea counters across Bengaluru.',
-        to: menuPricingUnlocked
-          ? '/discover?category=bakery&budget=under-50'
-          : '/discover?category=bakery',
-        cards: bakerySnackCards,
+        id: 'best-cafes-students',
+        eyebrow: '02 · Campus & Exam Prep',
+        title: 'Best Cafes for Students',
+        subtitle: 'Affordable chai, coffee, calm study seating, and college-corridor favourites.',
+        to: '/study-cafes-in-bengaluru',
+        cards: studentCards,
       },
       {
-        id: 'student-food-under-100',
-        eyebrow: menuPricingUnlocked
-          ? 'Student Value · From ₹27 · ₹150 Avg'
-          : 'Student Value Spots',
-        title: menuPricingUnlocked
-          ? 'Student-Friendly Chai & Food Under ₹100'
-          : 'Student-Friendly Chai & Casual Food',
-        subtitle:
-          'Kullad chai, bun maska, snacks, and cold coffee pockets popular near Bengaluru colleges.',
-        to: menuPricingUnlocked ? '/discover?budget=under-100' : '/discover?mode=budget',
-        cards: studentValueCards,
+        id: 'work-friendly-cafes',
+        eyebrow: '03 · Remote Work & Laptops',
+        title: 'Work-Friendly Cafes',
+        subtitle: 'Laptop-friendly tables, supportive seating, and dependable work atmospheres.',
+        to: '/laptop-friendly-cafes-in-bengaluru',
+        cards: workFriendlyCards,
       },
       {
-        id: 'affordable-coffee-shops',
-        eyebrow: menuPricingUnlocked
-          ? 'Everyday Brews · From ₹48 · ₹150–₹175 Avg'
-          : 'Everyday Filter Kaapi & Espresso',
-        title: menuPricingUnlocked
-          ? 'Affordable Coffee Shops & Filter Kaapi'
-          : 'Local Coffee Shops & Filter Kaapi',
-        subtitle:
-          'Authentic South Indian filter kaapi and neighbourhood espresso spots across Bengaluru.',
-        to: menuPricingUnlocked
-          ? '/discover?category=coffee&budget=under-200'
-          : '/discover?category=coffee',
-        cards: coffeeKaapiCards,
+        id: 'affordable-cafes',
+        eyebrow: '04 · Budget-First Discovery',
+        title: 'Affordable Cafes',
+        subtitle: 'Pocket-friendly neighbourhood bakeries, filter kaapi counters, and everyday cafes.',
+        to: '/affordable-cafes-in-bengaluru',
+        cards: affordableCards,
       },
       {
-        id: 'desserts-pastries',
-        eyebrow: 'Patisseries, Cakes & Sweet Corners',
-        title: 'Desserts, Cheesecakes & Bakery Treats',
-        subtitle:
-          'Cheesecakes, tiramisu, brownies, and warm bakery counters across Bengaluru neighbourhoods.',
-        to: '/discover?category=desserts',
-        cards: dessertCards,
+        id: 'cafes-with-wifi',
+        eyebrow: '05 · Reliable Connectivity',
+        title: 'Cafes with Wi-Fi',
+        subtitle: 'Bengaluru cafes listing customer Wi-Fi availability and CafeDesk verified badges.',
+        to: '/wifi-cafes-in-bengaluru',
+        cards: wifiCards,
       },
       {
-        id: 'budget-burgers-hangouts',
-        eyebrow: menuPricingUnlocked
-          ? 'Pocket-Friendly Eats · ₹180–₹200 Avg'
-          : 'Burgers, Sandwiches & Shakes',
-        title: 'Burgers, Fries & Casual Hangouts',
-        subtitle:
-          'Local cafes serving burgers, quick bites, milkshakes, and casual student meals.',
-        to: menuPricingUnlocked
-          ? '/discover?category=snacks&budget=under-200'
-          : '/discover?category=snacks',
-        cards: hangoutCards,
+        id: 'cafes-with-sockets',
+        eyebrow: '06 · Plug-In Ready Desks',
+        title: 'Cafes with Charging Sockets',
+        subtitle: 'Keep laptops and phones charged during long coding, writing, or study sessions.',
+        to: '/cafes-with-charging-sockets-in-bengaluru',
+        cards: socketCards,
       },
       {
-        id: 'budget-breakfast-bites',
-        eyebrow: menuPricingUnlocked
-          ? 'Value Eats & Local Bites · From ₹13 · ₹200–₹250 Avg'
-          : 'Breakfast & Local Bites',
-        title: menuPricingUnlocked
-          ? 'Budget Eats, Chai & Neighbourhood Breakfast'
-          : 'Neighbourhood Breakfast & Quick Eats',
-        subtitle:
-          'Breakfast plates, Osmania biscuits, local snacks, and casual bites across Bengaluru.',
-        to: menuPricingUnlocked ? '/discover?budget=under-300' : '/discover',
-        cards: breakfastCards,
+        id: 'popular-cafes-near-you',
+        eyebrow: userLocation ? '07 · Sorted by Distance From You' : '07 · Popular Across Bengaluru',
+        title: 'Popular Cafes Near You',
+        subtitle: userLocation
+          ? 'Closest curated and live Bengaluru spots ordered by distance from your location.'
+          : 'Enable GPS or pick your area below to see distance-sorted cafes around you.',
+        to: '/discover?nearby=1',
+        showLiveButton: true,
+        cards: nearYouCards,
       },
       {
-        id: 'family-friendly-places',
-        eyebrow: 'Families, Groups & All-Day Brunch',
-        title: 'Family-Friendly & All-Day Neighbourhood Cafes',
-        subtitle:
-          'Spacious seating, breakfast plates, desserts, and welcoming tables for friends and families.',
-        to: '/discover?family=1',
-        cards: familyFriendlyCards,
-      },
-      {
-        id: 'coffee-under-50-bakeries',
-        eyebrow: menuPricingUnlocked
-          ? 'Everyday Brews & Bakes · Coffee From ₹40 · ₹250 Avg'
-          : 'Everyday Brews & Bakes',
-        title: menuPricingUnlocked
-          ? 'Coffee Under ₹50, Bakeries & Everyday Cafes'
-          : 'Filter Coffee, Bakeries & Everyday Cafes',
-        subtitle:
-          'Filter coffee, freshly baked treats, and dependable neighbourhood seating.',
-        to: menuPricingUnlocked ? '/discover?q=Coffee+under+%E2%82%B950' : '/discover?q=Coffee',
-        cards: everydayWorkCafes,
-      },
-      {
-        id: 'mid-budget-cafes',
-        eyebrow: menuPricingUnlocked
-          ? 'Mid-Budget Tier · ₹250–₹300 Avg'
-          : 'Work & Study Hangouts',
-        title: menuPricingUnlocked
-          ? 'Mid-Budget Coffee & Study Hangouts'
-          : 'Everyday Coffee & Study Hangouts',
-        subtitle: 'Balanced all-round cafes for laptop work, catchups, and steady Wi-Fi.',
-        to: menuPricingUnlocked ? '/discover?budget=under-300' : '/discover',
-        cards: midBudgetCafes,
-      },
-      {
-        id: 'specialty-coffee-workspaces',
-        eyebrow: menuPricingUnlocked
-          ? 'Specialty Coffee Tier · ₹300–₹350 Avg'
-          : 'Specialty Coffee & Desk Cafes',
-        title: 'Specialty Roasters & Quiet Workspaces',
-        subtitle:
-          'Pour-overs, measured high-speed Wi-Fi, and dedicated desk seating across Bengaluru.',
-        to: '/discover?category=workspaces',
-        cards: specialtyRoasters,
-      },
-      {
-        id: 'new-recently-verified',
-        eyebrow: 'Recently Added & Field Audited',
-        title: 'New & Recently Verified Cafes in Bengaluru',
-        subtitle:
-          'Freshly audited menus, hours, Wi-Fi checks, and community-confirmed neighbourhood favourites.',
+        id: 'recently-added-cafes',
+        eyebrow: '08 · Freshly Listed & Updated',
+        title: 'Recently Added Cafes',
+        subtitle: 'Newest Bengaluru cafes and recently updated community listings.',
         to: '/discover?sort=recent',
-        cards: recentVerifiedCards,
-      },
-      {
-        id: 'upper-budget-roasteries',
-        eyebrow: menuPricingUnlocked
-          ? 'Upper-Budget Tier · ₹350–₹550 Avg'
-          : 'Craft Roasteries & All-Day Cafes',
-        title: menuPricingUnlocked
-          ? 'Upper-Budget Craft Roasteries & All-Day Cafes'
-          : 'Craft Roasteries & All-Day Cafes',
-        subtitle:
-          'Single-origin roasteries, slow-bar coffeehouses, and full-day artisanal kitchens.',
-        to: menuPricingUnlocked ? '/discover?budget=300-plus' : '/discover',
-        cards: remainingUpperCafes,
+        cards: recentAddedCards,
       },
     ];
 
@@ -604,7 +471,7 @@ export function HomePage() {
       usedHomeCafeIds: usedIds,
       usedHomeBrandKeys: usedBrands,
     };
-  }, [effectiveLocations, liveConvertedPlaces, menuPricingUnlocked]);
+  }, [effectiveLocations, combinedLocalCafes, liveConvertedPlaces, menuPricingUnlocked, userLocation]);
 
   const areaSortedLocations = useMemo(() => {
     if (activeAreaTab === 'All') return [];
@@ -824,6 +691,7 @@ export function HomePage() {
 
   const handleQuickSearch = (e: React.FormEvent) => {
     e.preventDefault();
+    trackPlatformEvent('search_performed', searchQuery.trim() || searchArea || 'home_search', '/discover');
     const params = new URLSearchParams();
     if (searchQuery.trim()) {
       params.set('q', searchQuery.trim());
@@ -833,6 +701,17 @@ export function HomePage() {
     if (searchMode) params.set('mode', searchMode);
     const qs = params.toString();
     navigate(qs ? `/discover?${qs}` : '/discover');
+  };
+
+  const handleSmartMatchLaunch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const params = new URLSearchParams();
+    params.set('purpose', matchPurpose);
+    if (matchBudget !== 'any') params.set('budget', matchBudget);
+    if (matchArea) params.set('area', matchArea);
+    if (matchWifi) params.set('wifi', '1');
+    if (matchSockets) params.set('sockets', '1');
+    navigate(`/finder?${params.toString()}`);
   };
 
   const handleFindNearMe = async () => {
@@ -909,19 +788,20 @@ export function HomePage() {
   const renderSection = (key: HomepageSectionKey) => {
     switch (key) {
       case 'hero': {
+        const legacyHeroHeadings = new Set([
+          'Find Your Perfect Cafe in Bengaluru.',
+          'Find Your Perfect Workspace.',
+          'Best Cafes in Bengaluru — Coffee, Tea & Wi-Fi Spaces.',
+        ]);
         const heroHeading =
-          !settings.hero_tagline ||
-          settings.hero_tagline === 'Find Your Perfect Cafe in Bengaluru.' ||
-          settings.hero_tagline === 'Find Your Perfect Workspace.'
-            ? 'Best Cafes in Bengaluru — Coffee, Tea & Wi-Fi Spaces.'
+          !settings.hero_tagline || legacyHeroHeadings.has(settings.hero_tagline)
+            ? 'Find Your Perfect Cafe. Work, Study & Relax.'
             : settings.hero_tagline;
         const heroSub =
           !settings.hero_subtitle ||
           settings.hero_subtitle.startsWith("Discover Bengaluru's cafes for affordable coffee") ||
           settings.hero_subtitle === 'Discover cafes to work, study, meet and relax.'
-            ? menuPricingUnlocked
-              ? 'Find affordable cafes, study places, coffee shops, tea spots, charging sockets, and laptop-friendly Wi-Fi workspaces across Bengaluru & Bangalore.'
-              : 'Discover affordable cafes, study places, coffee shops, tea stalls, bakeries, and laptop-friendly Wi-Fi workspaces across Bengaluru. Unlock item prices from ₹79/mo.'
+            ? 'Discover affordable, laptop-friendly cafes around Bengaluru.'
             : settings.hero_subtitle;
 
         return (
@@ -950,10 +830,10 @@ export function HomePage() {
                 <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#f59e0b]">
                   {settings.hero_kicker && settings.hero_kicker !== 'Bengaluru Work & Study Cafes'
                     ? settings.hero_kicker
-                    : 'Bengaluru All-in-One Cafe & Food Discovery'}
+                    : 'Bengaluru Cafe Discovery Platform'}
                 </p>
 
-                <h1 className="font-serif-display text-3xl sm:text-5xl lg:text-[3.5rem] font-bold leading-[1.08] tracking-tight text-white">
+                <h1 className="font-serif-display text-3xl sm:text-5xl lg:text-[3.5rem] font-bold leading-[1.08] tracking-tight text-white text-balance">
                   {heroHeading}
                 </h1>
 
@@ -985,7 +865,7 @@ export function HomePage() {
                     className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap"
                   >
                     <SlidersHorizontal className="w-4 h-4 text-[#f59e0b] shrink-0" aria-hidden="true" />
-                    <span>Cafe Finder</span>
+                    <span>Find My Perfect Cafe</span>
                   </Link>
 
                   <Link
@@ -993,13 +873,13 @@ export function HomePage() {
                     className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap"
                   >
                     <MapIcon className="w-4 h-4 text-[#f59e0b] shrink-0" aria-hidden="true" />
-                    <span>{settings.hero_cta_tertiary_label || 'Explore Map'}</span>
+                    <span>{settings.hero_cta_tertiary_label || 'Cafe Map'}</span>
                   </Link>
                 </div>
               </div>
 
               {/* Integrated Warm Search Card */}
-              <div className="mt-7 sm:mt-9 rounded-2xl bg-white text-[#1c1613] border border-[#e6ddd0] shadow-xl p-4 sm:p-6 space-y-4">
+              <div className="mt-7 sm:mt-9 rounded-2xl bg-white text-[#1c1613] border border-[#e6ddd0] shadow-xs p-4 sm:p-6 space-y-4">
                 <form
                   onSubmit={handleQuickSearch}
                   aria-label="Smart food and cafe discovery search"
@@ -1010,20 +890,17 @@ export function HomePage() {
                       htmlFor="home-search-q"
                       className="block text-xs font-medium text-[#5c4e45] mb-1.5"
                     >
-                      Search food item, tea, coffee, snacks, cafe, or locality
+                      Search cafes, locations, coffee, food or facilities
                     </label>
                     <CafeAutocompleteSearch
                       id="home-search-q"
                       value={searchQuery}
                       onChange={setSearchQuery}
-                      onSubmitQuery={(q) =>
-                        navigate(`/discover?q=${encodeURIComponent(q)}&live=1`)
-                      }
-                      placeholder={
-                        menuPricingUnlocked
-                          ? 'Try "Tea under ₹30 near me", "Burger under ₹100"...'
-                          : 'Search "Cafe Latte", "Masala Chai", "Burger", or area...'
-                      }
+                      onSubmitQuery={(q) => {
+                        trackPlatformEvent('search_performed', q, '/discover');
+                        navigate(`/discover?q=${encodeURIComponent(q)}&live=1`);
+                      }}
+                      placeholder="Search cafes, locations, coffee, food or facilities..."
                     />
                   </div>
 
@@ -1147,7 +1024,7 @@ export function HomePage() {
                       <Link
                         key={qf.id}
                         to={safeTo}
-                        className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-full bg-[#faf7f2] hover:bg-[#fef3c7] border border-[#e6ddd0] text-xs font-medium text-[#1c1613] transition-colors"
+                        className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-xl bg-[#faf7f2] hover:bg-[#fef3c7] border border-[#e6ddd0] text-xs font-medium text-[#1c1613] transition-colors"
                       >
                         {IconEl}
                         <span>{safeLabel}</span>
@@ -1156,14 +1033,14 @@ export function HomePage() {
                   })}
                   <Link
                     to="/discover?family=1"
-                    className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-full bg-[#faf7f2] hover:bg-[#fef3c7] border border-[#e6ddd0] text-xs font-medium text-[#1c1613] transition-colors"
+                    className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-xl bg-[#faf7f2] hover:bg-[#fef3c7] border border-[#e6ddd0] text-xs font-medium text-[#1c1613] transition-colors"
                   >
                     <Users className="w-3.5 h-3.5 text-[#1b4d3e] shrink-0" aria-hidden="true" />
                     <span>Family-Friendly</span>
                   </Link>
                   <Link
                     to="/discover?category=desserts"
-                    className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-full bg-[#faf7f2] hover:bg-[#fef3c7] border border-[#e6ddd0] text-xs font-medium text-[#1c1613] transition-colors"
+                    className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-xl bg-[#faf7f2] hover:bg-[#fef3c7] border border-[#e6ddd0] text-xs font-medium text-[#1c1613] transition-colors"
                   >
                     <Utensils className="w-3.5 h-3.5 text-[#b45309] shrink-0" aria-hidden="true" />
                     <span>Desserts &amp; Cakes</span>
@@ -1253,40 +1130,155 @@ export function HomePage() {
                 </div>
               </div>
 
-              {/* Budget Finder Bar + Custom Max Budget Input */}
+              {/* Smart Cafe Match ("Find My Perfect Cafe") */}
+              <form
+                onSubmit={handleSmartMatchLaunch}
+                className="bg-white rounded-2xl border border-[#e6ddd0] p-5 sm:p-6 shadow-xs flex flex-col justify-between space-y-5"
+              >
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#1b4d3e]">
+                      Smart Cafe Match
+                    </p>
+                    <h2 className="font-serif-display text-2xl sm:text-3xl font-bold text-[#1c1613]">
+                      Find My Perfect Cafe
+                    </h2>
+                    <p className="text-xs sm:text-sm text-[#5c4e45]">
+                      Answer 4 quick questions and we will rank the best Bengaluru cafes for your session.
+                    </p>
+                  </div>
+
+                  <div className="space-y-4">
+                    <div>
+                      <p className="text-xs font-semibold text-[#5c4e45] mb-2">
+                        1. What are you looking to do today?
+                      </p>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {[
+                          { id: 'studying' as const, label: 'Study' },
+                          { id: 'working' as const, label: 'Work' },
+                          { id: 'meeting' as const, label: 'Meet Friends' },
+                          { id: 'relaxing' as const, label: 'Relax' },
+                        ].map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setMatchPurpose(opt.id)}
+                            className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-semibold transition-colors ${
+                              matchPurpose === opt.id
+                                ? 'bg-[#1c1613] text-white border-[#1c1613]'
+                                : 'bg-[#faf7f2] text-[#1c1613] border-[#e6ddd0] hover:border-[#b45309]'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label htmlFor="home-match-budget" className="block text-xs font-semibold text-[#5c4e45] mb-1.5">
+                          2. What is your budget?
+                        </label>
+                        <select
+                          id="home-match-budget"
+                          value={matchBudget}
+                          onChange={(e) => setMatchBudget(e.target.value as typeof matchBudget)}
+                          className="w-full h-11 px-3 rounded-xl bg-[#faf7f2] border border-[#d6cbba] text-xs sm:text-sm font-medium text-[#1c1613]"
+                        >
+                          <option value="any">Any budget</option>
+                          <option value="under-100">Under ₹100</option>
+                          <option value="under-200">Under ₹200</option>
+                          <option value="under-300">Under ₹300</option>
+                          <option value="under-500">Under ₹500</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label htmlFor="home-match-area" className="block text-xs font-semibold text-[#5c4e45] mb-1.5">
+                          3. Which area do you prefer?
+                        </label>
+                        <select
+                          id="home-match-area"
+                          value={matchArea}
+                          onChange={(e) => setMatchArea(e.target.value)}
+                          className="w-full h-11 px-3 rounded-xl bg-[#faf7f2] border border-[#d6cbba] text-xs sm:text-sm font-medium text-[#1c1613]"
+                        >
+                          <option value="">Any Bengaluru area</option>
+                          {BENGALURU_AREAS.map((areaName) => (
+                            <option key={areaName} value={areaName}>
+                              {areaName}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <p className="text-xs font-semibold text-[#5c4e45] mb-2">
+                        4. Do you need Wi-Fi &amp; charging sockets?
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setMatchWifi((v) => !v)}
+                          className={`inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
+                            matchWifi
+                              ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
+                              : 'bg-[#faf7f2] text-[#1c1613] border-[#d6cbba]'
+                          }`}
+                        >
+                          <Wifi className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Wi-Fi Needed</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setMatchSockets((v) => !v)}
+                          className={`inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
+                            matchSockets
+                              ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
+                              : 'bg-[#faf7f2] text-[#1c1613] border-[#d6cbba]'
+                          }`}
+                        >
+                          <Plug className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Charging Sockets Needed</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-[#e6ddd0]">
+                  <span className="text-xs text-[#5c4e45]">
+                    Uses verified Bengaluru workspace &amp; budget records
+                  </span>
+                  <button
+                    type="submit"
+                    className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#b45309] hover:bg-[#92400e] text-white text-xs sm:text-sm font-semibold transition-colors"
+                  >
+                    <Sparkles className="w-4 h-4" aria-hidden="true" />
+                    <span>Find My Perfect Cafe</span>
+                  </button>
+                </div>
+              </form>
+
+              {/* Budget Finder Bar (Under ₹100, Under ₹200, Under ₹300, Under ₹500) */}
               <div className="bg-[#f3ede3] rounded-2xl border border-[#e6ddd0] p-4 sm:p-5 space-y-3">
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                   <div className="space-y-0.5">
-                    <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#1b4d3e]">
-                      <span>Item &amp; Cafe Budget Finder</span>
-                      {!menuPricingUnlocked && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#fef3c7] text-[#92400e] normal-case tracking-normal font-semibold">
-                          <Lock className="w-3 h-3" aria-hidden="true" />
-                          Plus ₹79/mo
-                        </span>
-                      )}
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#1b4d3e]">
+                      Budget Finder
                     </p>
                     <p className="font-serif-display text-lg sm:text-xl font-bold text-[#1c1613]">
-                      {menuPricingUnlocked
-                        ? 'Filter by verified price or set your own max budget'
-                        : 'Unlock item prices & exact ₹ budget filters with Cafe Desk Plus (₹79/mo)'}
+                      Browse Bengaluru cafes by average budget
                     </p>
                   </div>
 
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
-                      if (!menuPricingUnlocked) {
-                        openUpgradeModal({
-                          featureName: 'Menu Item & Budget Price Filters',
-                          requiredPlan: 'plus',
-                          description:
-                            'Unlock verified INR prices for specific menu items and exact ₹ budget filters starting with Cafe Desk Plus (₹79/month).',
-                        });
-                        return;
-                      }
                       const val = Number(customMaxBudget);
                       if (Number.isFinite(val) && val > 0) {
+                        trackPlatformEvent('search_performed', `maxPrice:${Math.round(val)}`, '/discover');
                         navigate(`/discover?maxPrice=${Math.round(val)}`);
                       }
                     }}
@@ -1302,52 +1294,48 @@ export function HomePage() {
                       <input
                         id="home-custom-max-budget"
                         type="number"
-                        min={10}
+                        min={20}
                         max={2000}
                         value={customMaxBudget}
                         onChange={(e) => setCustomMaxBudget(e.target.value)}
-                        placeholder={menuPricingUnlocked ? 'Max ₹ (e.g. 80)' : 'Plus ₹79+'}
-                        className="w-36 h-10 pl-7 pr-3 rounded-xl bg-white border border-[#d6cbba] text-xs font-semibold text-[#1c1613] placeholder:text-[#8c7a6b]"
+                        placeholder="Max ₹ (e.g. 250)"
+                        className="w-40 h-10 pl-7 pr-3 rounded-xl bg-white border border-[#d6cbba] text-xs font-semibold text-[#1c1613] placeholder:text-[#8c7a6b]"
                       />
                     </div>
                     <button
                       type="submit"
                       className="h-10 px-4 rounded-xl bg-[#1c1613] hover:bg-[#b45309] text-white text-xs font-semibold inline-flex items-center gap-1 transition-colors"
                     >
-                      {!menuPricingUnlocked && <Lock className="w-3 h-3" aria-hidden="true" />}
-                      <span>{menuPricingUnlocked ? 'Go' : 'Unlock'}</span>
+                      <span>Filter</span>
                     </button>
                   </form>
                 </div>
 
                 <div className="flex flex-wrap gap-2">
-                  {BUDGET_BRACKETS.map((b) =>
-                    menuPricingUnlocked ? (
-                      <Link
-                        key={b.id}
-                        to={`/discover?budget=${b.id}`}
-                        className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white hover:bg-[#1c1613] hover:text-white border border-[#e6ddd0] text-xs font-semibold text-[#1c1613] inline-flex items-center transition-colors"
-                      >
-                        {b.label}
-                      </Link>
-                    ) : (
-                      <button
-                        key={b.id}
-                        type="button"
-                        onClick={() =>
-                          openUpgradeModal({
-                            featureName: 'Menu Item & Budget Price Filters',
-                            requiredPlan: 'plus',
-                            description:
-                              'Unlock verified INR prices for specific menu items and exact ₹ budget filters starting with Cafe Desk Plus (₹79/month).',
-                          })
-                        }
-                        className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white hover:border-[#b45309] border border-[#e6ddd0] text-xs font-semibold text-[#5c4e45] inline-flex items-center gap-1.5 transition-colors"
-                      >
-                        <Lock className="w-3 h-3 text-[#b45309]" aria-hidden="true" />
-                        <span>{b.label}</span>
-                      </button>
-                    )
+                  {[
+                    { id: 'under-100', label: 'Under ₹100' },
+                    { id: 'under-200', label: 'Under ₹200' },
+                    { id: 'under-300', label: 'Under ₹300' },
+                    { id: 'under-500', label: 'Under ₹500' },
+                    { id: '300-plus', label: '₹300+ Specialty' },
+                  ].map((b) => (
+                    <Link
+                      key={b.id}
+                      to={`/discover?budget=${b.id}`}
+                      onClick={() => trackPlatformEvent('search_performed', b.label, '/discover')}
+                      className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white hover:bg-[#1c1613] hover:text-white border border-[#e6ddd0] text-xs font-semibold text-[#1c1613] inline-flex items-center transition-colors"
+                    >
+                      {b.label}
+                    </Link>
+                  ))}
+                  {!menuPricingUnlocked && (
+                    <Link
+                      to="/pricing"
+                      className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#fef3c7] border border-[#fde68a] text-xs font-semibold text-[#92400e] inline-flex items-center gap-1.5"
+                    >
+                      <Lock className="w-3 h-3" aria-hidden="true" />
+                      <span>Itemized food &amp; drink prices unlocked with Premium</span>
+                    </Link>
                   )}
                 </div>
               </div>
@@ -1594,17 +1582,17 @@ export function HomePage() {
                 <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
                   <div className="space-y-2 max-w-2xl">
                     <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#b45309]">
-                      Bengaluru Cafe Directory
+                      09 · Explore Cafes by Location
                     </p>
                     <h2
                       id="home-locations-heading"
                       className="font-serif-display text-3xl sm:text-4xl font-bold text-[#1c1613]"
                     >
-                      Best cafes, study places &amp; Wi-Fi spots by Bengaluru locality
+                      Explore Cafes by Location
                     </h2>
                     <p className="text-sm sm:text-base text-[#5c4e45]">
-                      Compare affordable cafes, budget coffee &amp; tea shops, study-friendly cafes,
-                      Wi-Fi cafes, and laptop-friendly spaces with charging sockets across Bangalore.
+                      Browse Jalahalli, Nagasandra, Hesaraghatta, Yelahanka, Koramangala, Indiranagar,
+                      and 25+ Bengaluru neighbourhoods — affordable cafes, study corners, Wi-Fi, and sockets.
                     </p>
                   </div>
 
@@ -1639,7 +1627,7 @@ export function HomePage() {
                           setActiveRegionTab(regName);
                           setActiveAreaTab('All');
                         }}
-                        className={`min-h-[40px] px-4 py-2 rounded-full text-xs font-semibold border transition-colors ${
+                        className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold border transition-colors ${
                           activeRegionTab === regName && activeAreaTab === 'All'
                             ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
                             : 'bg-white text-[#5c4e45] border-[#e6ddd0] hover:border-[#1b4d3e] hover:text-[#1c1613]'
@@ -1656,7 +1644,7 @@ export function HomePage() {
                     <button
                       type="button"
                       onClick={() => handleAreaSelect('All')}
-                      className={`min-h-[34px] px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
+                      className={`min-h-[34px] px-3 py-1 rounded-xl text-xs font-semibold border transition-colors ${
                         activeAreaTab === 'All'
                           ? 'bg-[#1c1613] text-white border-[#1c1613]'
                           : 'bg-white text-[#5c4e45] border-[#e6ddd0] hover:border-[#b45309] hover:text-[#1c1613]'
@@ -1668,6 +1656,7 @@ export function HomePage() {
                       ? localities.filter((l) =>
                           [
                             'Jalahalli',
+                            'Nagasandra',
                             'Hesaraghatta',
                             'Peenya',
                             'Yelahanka',
@@ -1695,7 +1684,7 @@ export function HomePage() {
                         key={loc.slug}
                         type="button"
                         onClick={() => handleAreaSelect(loc.name)}
-                        className={`min-h-[34px] px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
+                        className={`min-h-[34px] px-3 py-1 rounded-xl text-xs font-semibold border transition-colors ${
                           activeAreaTab === loc.name
                             ? 'bg-[#1c1613] text-white border-[#1c1613]'
                             : 'bg-white text-[#5c4e45] border-[#e6ddd0] hover:border-[#b45309] hover:text-[#1c1613]'
@@ -2175,7 +2164,7 @@ export function HomePage() {
                     className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#b45309] hover:bg-[#92400e] text-white text-sm font-semibold transition-colors"
                   >
                     <PlusCircle className="w-4 h-4" aria-hidden="true" />
-                    <span>Suggest or Update a Cafe</span>
+                    <span>Know a Great Cafe? Suggest It!</span>
                   </Link>
                   <Link
                     to="/discover?view=map"

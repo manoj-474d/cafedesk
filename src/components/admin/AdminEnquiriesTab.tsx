@@ -2,11 +2,15 @@ import React, { useMemo, useState } from 'react';
 import {
   Calendar,
   Download,
+  ExternalLink,
+  Globe,
+  Image as ImageIcon,
   Mail,
   MessageSquare,
   Search,
   Trash2,
 } from 'lucide-react';
+import { safeExternalHttpUrl, safeLinkHref } from '../../utils/cafeHelpers';
 
 export interface SubmissionRecord {
   id: number;
@@ -16,7 +20,18 @@ export interface SubmissionRecord {
   contactName: string;
   contactInfo: string;
   plan: string;
-  payload: Record<string, string | undefined>;
+  payload: {
+    mapOrAddress?: string;
+    websiteUrl?: string;
+    photos?: string[];
+    wifiAndSockets?: string;
+    preferredDate?: string;
+    preferredTime?: string;
+    guestsCount?: string;
+    email?: string;
+    notes?: string;
+    [key: string]: unknown;
+  };
   status: 'new' | 'reviewed' | 'resolved' | 'archived';
   createdAt: number;
 }
@@ -69,6 +84,8 @@ export function AdminEnquiriesTab({
         s.plan,
         s.payload?.notes ?? '',
         s.payload?.email ?? '',
+        s.payload?.mapOrAddress ?? '',
+        s.payload?.websiteUrl ?? '',
       ]
         .join(' ')
         .toLowerCase();
@@ -296,53 +313,118 @@ export function AdminEnquiriesTab({
                 </div>
               </div>
 
-              {(item.payload?.preferredDate ||
-                item.payload?.preferredTime ||
-                item.payload?.guestsCount ||
-                item.payload?.wifiAndSockets ||
-                item.payload?.mapOrAddress ||
-                item.payload?.notes) && (
-                <div className="p-3.5 rounded-lg bg-[#f8fafc] border border-[#e2e8f0] text-xs space-y-2">
-                  {(item.payload.preferredDate ||
-                    item.payload.preferredTime ||
-                    item.payload.guestsCount) && (
-                    <div className="flex flex-wrap items-center gap-4 text-[#0f172a] font-semibold">
-                      {item.payload.preferredDate && (
-                        <span className="inline-flex items-center gap-1">
-                          <Calendar className="w-3.5 h-3.5 text-[#b45309]" aria-hidden="true" />
-                          Date: {item.payload.preferredDate}
-                        </span>
-                      )}
-                      {item.payload.preferredTime && (
-                        <span>Time: {item.payload.preferredTime}</span>
-                      )}
-                      {item.payload.guestsCount && (
-                        <span>Guests: {item.payload.guestsCount}</span>
-                      )}
-                    </div>
-                  )}
+              {(() => {
+                const websiteHref = safeExternalHttpUrl(item.payload?.websiteUrl);
+                const submittedPhotos = Array.isArray(item.payload?.photos)
+                  ? item.payload.photos
+                      .map((src) => {
+                        const s = String(src || '').trim();
+                        if (!s) return undefined;
+                        if (s.startsWith('data:image/')) return s;
+                        return safeLinkHref(s);
+                      })
+                      .filter((s): s is string => Boolean(s))
+                  : [];
 
-                  {item.payload.wifiAndSockets && (
-                    <p className="text-[#475569]">
-                      <span className="font-semibold text-[#0f172a]">Workspace specs:</span>{' '}
-                      {item.payload.wifiAndSockets}
-                    </p>
-                  )}
+                const hasDetails = Boolean(
+                  item.payload?.preferredDate ||
+                    item.payload?.preferredTime ||
+                    item.payload?.guestsCount ||
+                    item.payload?.wifiAndSockets ||
+                    item.payload?.mapOrAddress ||
+                    websiteHref ||
+                    submittedPhotos.length > 0 ||
+                    item.payload?.notes
+                );
 
-                  {item.payload.mapOrAddress && (
-                    <p className="text-[#475569] break-all">
-                      <span className="font-semibold text-[#0f172a]">Map / Address:</span>{' '}
-                      {item.payload.mapOrAddress}
-                    </p>
-                  )}
+                if (!hasDetails) return null;
 
-                  {item.payload.notes && (
-                    <p className="text-[#334155] whitespace-pre-line leading-relaxed">
-                      {item.payload.notes}
-                    </p>
-                  )}
-                </div>
-              )}
+                return (
+                  <div className="p-3.5 rounded-lg bg-[#f8fafc] border border-[#e2e8f0] text-xs space-y-2.5">
+                    {(item.payload?.preferredDate ||
+                      item.payload?.preferredTime ||
+                      item.payload?.guestsCount) && (
+                      <div className="flex flex-wrap items-center gap-4 text-[#0f172a] font-semibold">
+                        {item.payload.preferredDate && (
+                          <span className="inline-flex items-center gap-1">
+                            <Calendar className="w-3.5 h-3.5 text-[#b45309]" aria-hidden="true" />
+                            Date: {item.payload.preferredDate}
+                          </span>
+                        )}
+                        {item.payload.preferredTime && (
+                          <span>Time: {item.payload.preferredTime}</span>
+                        )}
+                        {item.payload.guestsCount && (
+                          <span>Guests: {item.payload.guestsCount}</span>
+                        )}
+                      </div>
+                    )}
+
+                    {item.payload?.wifiAndSockets && (
+                      <p className="text-[#475569]">
+                        <span className="font-semibold text-[#0f172a]">Workspace specs:</span>{' '}
+                        {item.payload.wifiAndSockets}
+                      </p>
+                    )}
+
+                    {item.payload?.mapOrAddress && (
+                      <p className="text-[#475569] break-all">
+                        <span className="font-semibold text-[#0f172a]">Map / Address:</span>{' '}
+                        {item.payload.mapOrAddress}
+                      </p>
+                    )}
+
+                    {websiteHref && (
+                      <p className="text-[#475569] break-all flex flex-wrap items-center gap-1.5">
+                        <Globe className="w-3.5 h-3.5 text-[#1b4d3e] shrink-0" aria-hidden="true" />
+                        <span className="font-semibold text-[#0f172a]">Website Link:</span>
+                        <a
+                          href={websiteHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[#1b4d3e] font-semibold hover:underline"
+                        >
+                          <span>{websiteHref}</span>
+                          <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        </a>
+                      </p>
+                    )}
+
+                    {item.payload?.notes && (
+                      <p className="text-[#334155] whitespace-pre-line leading-relaxed">
+                        {item.payload.notes}
+                      </p>
+                    )}
+
+                    {submittedPhotos.length > 0 && (
+                      <div className="pt-1 space-y-1.5">
+                        <p className="font-semibold text-[#0f172a] inline-flex items-center gap-1.5">
+                          <ImageIcon className="w-3.5 h-3.5 text-[#b45309]" aria-hidden="true" />
+                          <span>Submitted Cafe Photos ({submittedPhotos.length})</span>
+                        </p>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                          {submittedPhotos.map((src, idx) => (
+                            <a
+                              key={`${item.id}-photo-${idx}`}
+                              href={src}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="block rounded-lg overflow-hidden border border-[#cbd5e1] bg-white hover:border-[#b45309] transition-colors"
+                            >
+                              <img
+                                src={src}
+                                alt={`${item.cafeName || 'Cafe'} submitted photo ${idx + 1}`}
+                                loading="lazy"
+                                className="w-full aspect-[4/3] object-cover"
+                              />
+                            </a>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </article>
           ))}
         </div>

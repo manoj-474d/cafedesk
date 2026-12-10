@@ -54,6 +54,7 @@ import {
   getCafeDetailRoute,
   getCafeSourceMeta,
   isCafeOpenNow,
+  matchesBudgetBracket,
   matchesDiscoveryCategoryTab,
   matchesWorkMood,
   safeExternalHttpUrl,
@@ -86,7 +87,7 @@ import { InteractiveCafeMap } from '../components/InteractiveCafeMap';
 import { LocationCard } from '../components/LocationCard';
 import { ResilientPhoto } from '../components/ResilientPhoto';
 import { LOCAL_SEO_PAGES } from '../config/seoPages';
-import { trackAnalyticsEvent } from '../utils/analytics';
+import { trackAnalyticsEvent, trackPlatformEvent } from '../utils/analytics';
 import { buildBreadcrumbSchema, buildItemListSchema } from '../utils/seoSchemas';
 
 type SortOption =
@@ -127,7 +128,6 @@ export function LocationsPage() {
   const {
     authenticated,
     subscription,
-    isSubscribed,
     isExpired,
     isSuspended,
     expiredPlanName,
@@ -141,7 +141,7 @@ export function LocationsPage() {
     toggleCompareCafe,
   } = useAuth();
 
-  // Food item names are public, while INR pricing & exact price filters require Plus (from Rs 79/mo)
+  // Food item names & general cafe budgets are public; itemized INR prices & Wi-Fi/socket specs require subscription
   const canViewPricing =
     settings.access_control?.sections?.menu_pricing === 'public' ||
     hasPermission('menu_pricing');
@@ -154,7 +154,7 @@ export function LocationsPage() {
   const canViewWorkspace =
     settings.access_control?.sections?.workspace_details === 'public' ||
     hasPermission('workspace_details');
-  const canCompare = isSubscribed && hasPermission('compare');
+  const canCompare = true;
 
   const {
     userLocation,
@@ -936,8 +936,14 @@ export function LocationsPage() {
         return false;
       }
 
-      // Item-level & cafe-level budget check (only when pricing is unlocked)
-      if (canViewPricing && (budgetRange.minInr !== null || budgetRange.maxInr !== null)) {
+      // Item-level & cafe-level budget check
+      if (budget && !canViewPricing) {
+        if (!matchesBudgetBracket(loc.avg_cost_per_person, loc.price_range, budget, getCafeLowestVerifiedMenuPrice(loc))) return false;
+      } else if (!canViewPricing && effectiveCustomMaxPrice !== null) {
+        if (loc.avg_cost_per_person === null || loc.avg_cost_per_person > effectiveCustomMaxPrice) {
+          return false;
+        }
+      } else if (canViewPricing && (budgetRange.minInr !== null || budgetRange.maxInr !== null)) {
         let chipMatchedItems: ParsedMenuEntry[] = [];
         if (!parsedQuery.isFoodQuery) {
           if (teaCoffeeOnly) {
@@ -1038,6 +1044,8 @@ export function LocationsPage() {
     businessCategory,
     workMood,
     mode,
+    budget,
+    effectiveCustomMaxPrice,
     budgetRange.minInr,
     budgetRange.maxInr,
     maxDistanceKm,
@@ -1323,13 +1331,14 @@ export function LocationsPage() {
                     city: selectedCity,
                     area: area || 'all',
                   });
+                  trackPlatformEvent('search_performed', q, '/discover');
                   void searchLiveCafesInBengaluru(q, {
                     category: categoryTab || undefined,
                     locality: area || undefined,
                     city: selectedCity,
                   });
                 }}
-                placeholder="Search Coffee, Tea, Indiranagar, Koramangala, Bakery..."
+                placeholder="Search cafes, locations, coffee, food or facilities..."
               />
             </div>
             <button
@@ -1345,6 +1354,7 @@ export function LocationsPage() {
                   city: selectedCity,
                   area: area || 'all',
                 });
+                trackPlatformEvent('search_performed', liveQ, '/discover');
                 void searchLiveCafesInBengaluru(liveQ, {
                   category: categoryTab || undefined,
                   locality: area || undefined,
@@ -1874,14 +1884,15 @@ export function LocationsPage() {
             setQuery(val);
             syncQueryParams({ q: val });
           }}
-          onSubmitQuery={(q) =>
+          onSubmitQuery={(q) => {
+            trackPlatformEvent('search_performed', q, '/discover');
             void searchLiveCafesInBengaluru(q, {
               category: categoryTab || undefined,
               locality: area || undefined,
               city: selectedCity,
-            })
-          }
-          placeholder="Search coffee, tea stall, bakery, Indiranagar..."
+            });
+          }}
+          placeholder="Search cafes, locations, coffee, food or facilities..."
           inputClassName="w-full h-12 pl-10 pr-10 rounded-xl border border-[#d6cbba] bg-white text-sm text-[#1c1613] shadow-xs"
         />
       </div>
@@ -1904,7 +1915,7 @@ export function LocationsPage() {
                 key={tab.id}
                 type="button"
                 onClick={() => handleSelectCategoryTab(tab.id)}
-                className={`min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
                   active
                     ? 'bg-[#1c1613] text-white border-[#1c1613]'
                     : 'bg-[#faf7f2] text-[#5c4e45] border-[#e6ddd0] hover:border-[#b45309] hover:text-[#1c1613]'
@@ -1926,7 +1937,7 @@ export function LocationsPage() {
               key={m.id}
               type="button"
               onClick={() => handleSelectWorkMood(m.id)}
-              className={`min-h-[34px] px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
+              className={`min-h-[34px] px-3 py-1 rounded-xl text-xs font-semibold border transition-colors ${
                 workMood === m.id
                   ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
                   : 'bg-white text-[#5c4e45] border-[#e6ddd0] hover:border-[#1b4d3e] hover:text-[#1c1613]'
@@ -1939,42 +1950,29 @@ export function LocationsPage() {
 
         <div className="pt-2.5 border-t border-[#e6ddd0] flex flex-wrap items-center gap-2">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-[#5c4e45] mr-1">
-            Budget:
+            Budget Finder:
           </span>
-          {!canViewPricing && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#fef3c7] text-[#92400e] text-[10px] font-semibold">
-              <Lock className="w-2.5 h-2.5" aria-hidden="true" />
-              <span>Plus ₹79/mo</span>
-            </span>
-          )}
           {BUDGET_BRACKETS.map((b) => {
-            const active = canViewPricing && budget === b.id;
+            const active = budget === b.id;
             return (
               <button
                 key={b.id}
                 type="button"
                 onClick={() => {
-                  if (!canViewPricing) {
-                    openUpgradeModal({
-                      featureName: 'Menu Item & Budget Price Filters',
-                      requiredPlan: 'plus',
-                      description:
-                        'Unlock verified INR prices for specific menu items and exact ₹ budget filters starting with Cafe Desk Plus (₹79/month).',
-                    });
-                    return;
-                  }
                   const next = budget === b.id ? '' : b.id;
                   setBudget(next);
-                  if (next) setCustomMaxPrice('');
+                  if (next) {
+                    setCustomMaxPrice('');
+                    trackPlatformEvent('search_performed', b.label, '/discover');
+                  }
                   syncQueryParams({ budget: next, maxPrice: next ? '' : customMaxPrice });
                 }}
-                className={`min-h-[34px] px-3 py-1 rounded-full text-xs font-semibold border inline-flex items-center gap-1 transition-colors ${
+                className={`min-h-[34px] px-3 py-1 rounded-xl text-xs font-semibold border inline-flex items-center gap-1 transition-colors ${
                   active
                     ? 'bg-[#b45309] text-white border-[#b45309]'
                     : 'bg-white text-[#5c4e45] border-[#e6ddd0] hover:border-[#b45309] hover:text-[#1c1613]'
                 }`}
               >
-                {!canViewPricing && <Lock className="w-2.5 h-2.5 text-[#b45309]" aria-hidden="true" />}
                 <span>{b.label}</span>
               </button>
             );
@@ -1988,19 +1986,8 @@ export function LocationsPage() {
               type="number"
               min={10}
               max={2000}
-              value={canViewPricing ? customMaxPrice : ''}
-              onFocus={() => {
-                if (!canViewPricing) {
-                  openUpgradeModal({
-                    featureName: 'Custom Budget Price Filter',
-                    requiredPlan: 'plus',
-                    description:
-                      'Unlock verified INR item prices and custom ₹ budget filtering starting with Cafe Desk Plus (₹79/month).',
-                  });
-                }
-              }}
+              value={customMaxPrice}
               onChange={(e) => {
-                if (!canViewPricing) return;
                 const val = e.target.value;
                 setCustomMaxPrice(val);
                 if (val.trim()) {
@@ -2010,7 +1997,7 @@ export function LocationsPage() {
                   syncQueryParams({ maxPrice: '' });
                 }
               }}
-              placeholder={canViewPricing ? 'e.g. 80' : 'Plus ₹79+'}
+              placeholder="e.g. 250"
               className="w-24 h-8 px-2.5 rounded-lg border border-[#d6cbba] bg-[#faf7f2] text-xs font-semibold text-[#1c1613]"
             />
           </div>
@@ -2118,8 +2105,8 @@ export function LocationsPage() {
               </p>
               <p className="opacity-90 mt-0.5">
                 {isSuspended
-                  ? 'Premium Wi-Fi, socket, menu, and booking details are locked. Contact support or visit Account for status.'
-                  : `${expiredPlanName || 'Your Cafe Desk plan'} has ended. Renew your subscription to unlock Wi-Fi details, sockets, menus, pricing filters, and bookings.`}
+                  ? 'Premium Wi-Fi speeds, socket counts, and itemized menu pricing are locked. Contact support or visit Account for status.'
+                  : `${expiredPlanName || 'Your Cafe Desk plan'} has ended. Renew your subscription to unlock Wi-Fi speeds & passwords, socket counts, and itemized menu pricing.`}
               </p>
             </div>
           </div>
@@ -2770,11 +2757,7 @@ export function LocationsPage() {
                             : 'bg-[#faf7f2] border-[#e6ddd0] text-[#5c4e45]'
                         }`}
                       >
-                        {!canCompare ? (
-                          <Lock className="w-3.5 h-3.5 text-[#b45309]" aria-hidden="true" />
-                        ) : (
-                          <GitCompareArrows className="w-3.5 h-3.5" aria-hidden="true" />
-                        )}
+                        <GitCompareArrows className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>{inCompare ? 'Comparing' : 'Compare'}</span>
                       </button>
                     </div>

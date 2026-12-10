@@ -69,7 +69,7 @@ export const DEFAULT_ACCESS_CONTROL: AccessControlSettings = {
     booking: 'subscription',
   },
   free_cafe_preview_note:
-    'Browse Bengaluru cafes and popular food & beverage items for free. Subscribe to Cafe Desk Plus (from ₹79/mo) to unlock verified menu item prices, Wi-Fi speeds, plug desk locations & workspace booking.',
+    'Browse Bengaluru cafes, laptop availability, and popular menu items for free. Subscribe to Cafe Desk Plus (from ₹79/mo) to unlock verified Wi-Fi speeds, charging sockets, and itemized food & beverage prices.',
 };
 
 export const DEFAULT_FREE_PERMISSIONS: PlanPermissions = {
@@ -93,7 +93,7 @@ export const DEFAULT_PAID_PERMISSIONS: PlanPermissions = {
   menu_pricing: true,
   amenities: true,
   subscriber_benefits: true,
-  booking: true,
+  booking: false,
   collections: true,
   compare: true,
 };
@@ -195,29 +195,29 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
 
   currency_code: 'INR',
   currency_symbol: '₹',
-  bookings_enabled: true,
+  bookings_enabled: false,
   booking_lead_hours: 2,
   booking_max_guests: 8,
   booking_policy_note:
-    'Reserve a desk or meeting seat at listed cafes. Coffee and food orders are settled directly at the cafe.',
-  notify_new_booking: true,
+    'CafeDesk is a pure cafe discovery platform and does not process table or workspace bookings.',
+  notify_new_booking: false,
   notify_new_customer: true,
   notify_new_payment: true,
   notify_new_suggestion: true,
   notification_email: SITE_CONFIG.contactEmail,
 
   hero_kicker: 'Bengaluru · Cafe & Workspace Discovery Platform',
-  hero_tagline: 'Find Your Perfect Cafe in Bengaluru.',
+  hero_tagline: 'Find Your Perfect Cafe. Work, Study & Relax.',
   hero_subtitle:
-    'Discover hidden gems, peaceful workspaces, great coffee and your next favourite cafe.',
+    'Discover affordable, laptop-friendly cafes around Bengaluru.',
   hero_image_url: '/src/assets/images/hero_cafedesk_interior_1794976059561.jpg',
   hero_bg_image_url: '/src/assets/images/hero_cafedesk_interior_1794976059561.jpg',
   hero_cta_primary_label: 'Explore Cafes',
-  hero_cta_primary_link: '/locations',
+  hero_cta_primary_link: '/discover',
   hero_cta_secondary_label: 'Find Near Me',
-  hero_cta_secondary_link: '/locations?nearby=1',
+  hero_cta_secondary_link: '/discover?nearby=1',
   hero_cta_tertiary_label: 'Explore Map',
-  hero_cta_tertiary_link: '/locations?view=map',
+  hero_cta_tertiary_link: '/discover?view=map',
 
   homepage_sections: [
     { key: 'hero', label: 'Hero, Quick Search & Filter Chips', visible: true, order: 1 },
@@ -233,25 +233,25 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   banner_enabled: true,
   banner_text: 'Discover Bengaluru cafes by budget (₹50–₹500+), tea & snacks, Wi-Fi, sockets, noise & live distance.',
   banner_cta_label: 'Open Cafe Map',
-  banner_link: '/locations?view=map',
+  banner_link: '/discover?view=map',
   banner_start_at: '',
   banner_end_at: '',
   cafe_of_the_day_slug: '',
   announcements: [
     {
       id: 'ann-1',
-      title: 'Neighbourhood Cafes Across 18 Bengaluru Localities',
-      detail: 'Explore Indiranagar, Koramangala, Jayanagar, Banashankari, Basavanagudi, Malleshwaram, Rajajinagar, Vijayanagar, Yelahanka & more.',
+      title: 'Neighbourhood Cafes Across 18+ Bengaluru Localities',
+      detail: 'Explore Indiranagar, Koramangala, Jalahalli, Nagasandra, Yelahanka, Banashankari, Malleshwaram & more.',
       badge: 'Bengaluru Coverage',
-      link: '/locations?view=map',
+      link: '/discover?view=map',
       active: true,
     },
     {
       id: 'ann-2',
       title: 'Budget-Friendly Chai, Coffee & Bakery Cafes (₹50–₹300)',
-      detail: 'Compare student-friendly tea spots, bakery cafes, and work-ready Wi-Fi cafes with real menu pricing and Google Maps routes.',
+      detail: 'Compare student-friendly tea spots, bakery cafes, and work-ready Wi-Fi cafes with real pricing and Google Maps routes.',
       badge: 'Budget & Work Guides',
-      link: '/locations?mode=budget',
+      link: '/discover?mode=budget',
       active: true,
     },
   ],
@@ -1137,6 +1137,18 @@ export function getDb(): DatabaseSync {
       gsc_position REAL,
       updated_at INTEGER NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS analytics_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      event_name TEXT NOT NULL,
+      user_id TEXT NOT NULL DEFAULT '',
+      session_id TEXT NOT NULL DEFAULT '',
+      cafe_key TEXT NOT NULL DEFAULT '',
+      area TEXT NOT NULL DEFAULT '',
+      search_query TEXT NOT NULL DEFAULT '',
+      meta_json TEXT NOT NULL DEFAULT '{}',
+      created_at INTEGER NOT NULL
+    );
   `);
 
   // Non-destructive column migrations for pre-existing database files
@@ -1215,6 +1227,8 @@ export function getDb(): DatabaseSync {
   ensureColumn(db, 'cafes', 'owner_verified', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'cafes', 'claimed_by_owner_id', 'INTEGER');
   ensureColumn(db, 'cafes', 'data_source_notes', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, 'cafes', 'wifi_verified', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn(db, 'cafes', 'sockets_verified', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'cafes', 'created_at', 'INTEGER');
   ensureColumn(db, 'media_assets', 'description', "TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, 'media_assets', 'category', "TEXT NOT NULL DEFAULT 'General'");
@@ -1243,6 +1257,7 @@ export function getDb(): DatabaseSync {
     CREATE INDEX IF NOT EXISTS idx_discovery_refs_dup ON discovery_place_refs(duplicate_review_status);
     CREATE INDEX IF NOT EXISTS idx_places_transient_exp ON places_transient_cache(expires_at);
     CREATE INDEX IF NOT EXISTS idx_discovery_logs_job ON discovery_job_logs(job_id, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_analytics_events_name ON analytics_events(event_name, created_at DESC);
   `);
 
   // Migrate pre-existing cafes table if nullable metrics still have legacy NOT NULL constraints
@@ -1541,6 +1556,8 @@ export function getDb(): DatabaseSync {
     ['hero_tagline', 'Find your desk, savour your coffee.', DEFAULT_SITE_SETTINGS.hero_tagline],
     ['hero_tagline', 'Find your desk, find your cafe.', DEFAULT_SITE_SETTINGS.hero_tagline],
     ['hero_tagline', 'Find Your Perfect Work Cafe.', DEFAULT_SITE_SETTINGS.hero_tagline],
+    ['hero_tagline', 'Find Your Perfect Cafe in Bengaluru.', DEFAULT_SITE_SETTINGS.hero_tagline],
+    ['hero_tagline', 'Find Your Perfect Workspace.', DEFAULT_SITE_SETTINGS.hero_tagline],
     [
       'hero_subtitle',
       'WiFi Mbps, reachable sockets, noise levels, and honest spend checks across Indiranagar, Koramangala, Jayanagar, HSR Layout, and Rajajinagar.',
@@ -1566,16 +1583,30 @@ export function getDb(): DatabaseSync {
       "Discover Bengaluru's cafes for affordable coffee, tea, study, casual meetings, and laptop work.",
       DEFAULT_SITE_SETTINGS.hero_subtitle,
     ],
+    [
+      'hero_subtitle',
+      'Discover hidden gems, peaceful workspaces, great coffee and your next favourite cafe.',
+      DEFAULT_SITE_SETTINGS.hero_subtitle,
+    ],
+    [
+      'hero_subtitle',
+      'Discover cafes to work, study, meet and relax.',
+      DEFAULT_SITE_SETTINGS.hero_subtitle,
+    ],
     ['hero_cta_primary_label', 'Explore Locations', DEFAULT_SITE_SETTINGS.hero_cta_primary_label],
     ['hero_cta_primary_label', 'Explore Wi-Fi Cafes', DEFAULT_SITE_SETTINGS.hero_cta_primary_label],
+    ['hero_cta_primary_link', '/locations', DEFAULT_SITE_SETTINGS.hero_cta_primary_link],
     ['hero_cta_secondary_label', 'Book a Table', DEFAULT_SITE_SETTINGS.hero_cta_secondary_label],
     [
       'hero_cta_secondary_link',
       '/contact?intent=booking',
       DEFAULT_SITE_SETTINGS.hero_cta_secondary_link,
     ],
+    ['hero_cta_secondary_link', '/locations?nearby=1', DEFAULT_SITE_SETTINGS.hero_cta_secondary_link],
     ['hero_cta_tertiary_label', 'Contact Us', DEFAULT_SITE_SETTINGS.hero_cta_tertiary_label],
     ['hero_cta_tertiary_link', '/contact', DEFAULT_SITE_SETTINGS.hero_cta_tertiary_link],
+    ['hero_cta_tertiary_link', '/locations?view=map', DEFAULT_SITE_SETTINGS.hero_cta_tertiary_link],
+    ['banner_link', '/locations?view=map', DEFAULT_SITE_SETTINGS.banner_link],
     [
       'banner_text',
       'Weekday Work Pass: Enjoy unlimited pour-over refills with reserved window desks.',
@@ -1751,6 +1782,14 @@ export function getDb(): DatabaseSync {
       );
     }
   }
+
+  // Force-disable legacy booking feature flags & settings across existing DBs
+  db.prepare(
+    "INSERT INTO site_settings (key, value, updated_at) VALUES ('bookings_enabled', 'false', ?) ON CONFLICT(key) DO UPDATE SET value = 'false', updated_at = excluded.updated_at"
+  ).run(now);
+  db.prepare(
+    "INSERT INTO site_settings (key, value, updated_at) VALUES ('notify_new_booking', 'false', ?) ON CONFLICT(key) DO UPDATE SET value = 'false', updated_at = excluded.updated_at"
+  ).run(now);
 
   // Clean any legacy "Book a Table" navigation items
   db.exec(
@@ -1965,7 +2004,7 @@ export function getDb(): DatabaseSync {
     db.exec("UPDATE subscription_plans SET is_recommended = 1 WHERE id = 'plus'");
   }
 
-  // Backfill plan permissions_json if uninitialized and ensure Free Explorer shows food_menu items without menu_pricing
+  // Backfill plan permissions_json if uninitialized and ensure Free Explorer shows food_menu items without menu_pricing, and never exposes booking
   const planPermRows = db
     .prepare('SELECT id, price_inr, permissions_json FROM subscription_plans')
     .all() as Array<{ id: string; price_inr: number; permissions_json: string }>;
@@ -1976,17 +2015,23 @@ export function getDb(): DatabaseSync {
       updPerm.run(JSON.stringify(isPaid ? DEFAULT_PAID_PERMISSIONS : DEFAULT_FREE_PERMISSIONS), pr.id);
     } else if (pr.id === 'free') {
       const parsedFree = safeParseJson<Record<string, boolean>>(pr.permissions_json, {});
-      if (!parsedFree.food_menu || parsedFree.menu_pricing !== false) {
+      if (!parsedFree.food_menu || parsedFree.menu_pricing !== false || parsedFree.booking) {
         updPerm.run(
-          JSON.stringify({ ...DEFAULT_FREE_PERMISSIONS, ...parsedFree, food_menu: true, menu_pricing: false }),
+          JSON.stringify({
+            ...DEFAULT_FREE_PERMISSIONS,
+            ...parsedFree,
+            food_menu: true,
+            menu_pricing: false,
+            booking: false,
+          }),
           'free'
         );
       }
     } else if (Number(pr.price_inr) > 0) {
       const parsedPaid = safeParseJson<Record<string, boolean>>(pr.permissions_json, {});
-      if (!parsedPaid.menu_pricing) {
+      if (!parsedPaid.menu_pricing || parsedPaid.booking) {
         updPerm.run(
-          JSON.stringify({ ...DEFAULT_PAID_PERMISSIONS, ...parsedPaid, menu_pricing: true }),
+          JSON.stringify({ ...DEFAULT_PAID_PERMISSIONS, ...parsedPaid, menu_pricing: true, booking: false }),
           pr.id
         );
       }
@@ -2417,6 +2462,8 @@ export function listLocationsFromDb(includeUnpublished = false): LocationItem[] 
       avoid_if: toNullableStr(row.avoid_if),
       student_discount: toNullableStr(row.student_discount),
       verified: Boolean(row.verified),
+      wifi_verified: Boolean(row.wifi_verified) || (wifiMbps !== null && wifiMbps > 0 && Boolean(row.verified)),
+      sockets_verified: Boolean(row.sockets_verified) || (socketsCount !== null && socketsCount > 0 && Boolean(row.verified)),
       featured: Boolean(row.featured),
       published: Boolean(row.published ?? 1),
       display_order: Number(row.display_order ?? 0),

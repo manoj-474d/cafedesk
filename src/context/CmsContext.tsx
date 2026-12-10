@@ -38,16 +38,16 @@ const FALLBACK_SETTINGS: SiteSettings = {
   twitter_url: 'https://x.com/cafedesk_space',
   linkedin_url: 'https://linkedin.com/company/cafedesk',
   hero_kicker: 'Bengaluru · Cafe & Workspace Discovery Platform',
-  hero_tagline: 'Find Your Perfect Workspace.',
-  hero_subtitle: 'Discover cafes to work, study, meet and relax.',
+  hero_tagline: 'Find Your Perfect Cafe. Work, Study & Relax.',
+  hero_subtitle: 'Discover affordable, laptop-friendly cafes around Bengaluru.',
   hero_image_url: '/src/assets/images/hero_cafedesk_interior_1794976059561.jpg',
   hero_bg_image_url: '/src/assets/images/hero_cafedesk_interior_1794976059561.jpg',
   hero_cta_primary_label: 'Explore Cafes',
-  hero_cta_primary_link: '/locations',
+  hero_cta_primary_link: '/discover',
   hero_cta_secondary_label: 'Find Near Me',
-  hero_cta_secondary_link: '/locations?nearby=1',
+  hero_cta_secondary_link: '/discover?nearby=1',
   hero_cta_tertiary_label: 'Explore Map',
-  hero_cta_tertiary_link: '/locations?view=map',
+  hero_cta_tertiary_link: '/discover?view=map',
   homepage_sections: [
     { key: 'hero', label: 'Hero, Quick Search & Filter Chips', visible: true, order: 1 },
     { key: 'announcements', label: 'Discovery Highlights Strip', visible: true, order: 2 },
@@ -59,9 +59,9 @@ const FALLBACK_SETTINGS: SiteSettings = {
     { key: 'contact_cta', label: 'Community Updates & Submit a Cafe CTA', visible: true, order: 8 },
   ],
   banner_enabled: true,
-  banner_text: 'Discover Bengaluru cafes by budget (₹50–₹500+), Wi-Fi, sockets, food & live distance.',
+  banner_text: 'Discover Bengaluru cafes by budget (Under ₹100–₹500), Wi-Fi, sockets, food & live distance.',
   banner_cta_label: 'Open Cafe Map',
-  banner_link: '/locations?view=map',
+  banner_link: '/discover?view=map',
   announcements: [],
   about_heading: 'Built for people who choose a cafe by its coffee, budget, and focus.',
   about_lead:
@@ -113,11 +113,11 @@ const FALLBACK_SETTINGS: SiteSettings = {
   google_site_verification: '',
   currency_code: 'INR',
   currency_symbol: '₹',
-  bookings_enabled: true,
+  bookings_enabled: false,
   booking_lead_hours: 2,
   booking_max_guests: 8,
-  booking_policy_note: 'Tables and power-socket desks are held for 15 minutes past arrival time.',
-  notify_new_booking: true,
+  booking_policy_note: '',
+  notify_new_booking: false,
   notify_new_customer: true,
   notify_new_payment: true,
   notify_new_suggestion: true,
@@ -130,10 +130,11 @@ const FALLBACK_SETTINGS: SiteSettings = {
 };
 
 const FALLBACK_NAV: NavigationItem[] = [
-  { id: 1, location: 'header', label: 'Explore Cafes', url: '/locations', sort_order: 1, visible: true, is_external: false },
-  { id: 2, location: 'header', label: 'Cafe Map', url: '/locations?view=map', sort_order: 2, visible: true, is_external: false },
-  { id: 3, location: 'header', label: 'About', url: '/about', sort_order: 3, visible: true, is_external: false },
-  { id: 4, location: 'header', label: 'Contact', url: '/contact', sort_order: 4, visible: true, is_external: false },
+  { id: 1, location: 'header', label: 'Explore Cafes', url: '/discover', sort_order: 1, visible: true, is_external: false },
+  { id: 2, location: 'header', label: 'Find My Cafe', url: '/finder', sort_order: 2, visible: true, is_external: false },
+  { id: 3, location: 'header', label: 'Cafe Map', url: '/discover?view=map', sort_order: 3, visible: true, is_external: false },
+  { id: 4, location: 'header', label: 'Pricing', url: '/pricing', sort_order: 4, visible: true, is_external: false },
+  { id: 5, location: 'header', label: 'About', url: '/about', sort_order: 5, visible: true, is_external: false },
 ];
 
 const FALLBACK_LOCATIONS: LocationItem[] = CAFES.map((c, idx) => {
@@ -161,14 +162,16 @@ const FALLBACK_LOCATIONS: LocationItem[] = CAFES.map((c, idx) => {
     wifi_available: 'unknown',
     wifi_mbps: null,
     wifi_password: '',
+    wifi_verified: false,
     charging_sockets: 'unknown',
     sockets_count: null,
     sockets_claimed: false,
+    sockets_verified: false,
     comfortable_seating: 'unknown',
     suitable_for_studying: 'unknown',
     suitable_for_working: 'unknown',
     noise_level: null,
-    avg_cost_per_person: null,
+    avg_cost_per_person: c.avg_cost_per_person ?? null,
     price_range: '',
     coffee_price: null,
     tea_price: null,
@@ -274,12 +277,25 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
       const data = (await res.json()) as PublicBootstrapResponse;
       if (Array.isArray(data.locations)) setLocations(data.locations);
       if (data.settings) {
+        const cleanTagline =
+          data.settings.hero_tagline === 'Find Your Perfect Workspace.'
+            ? FALLBACK_SETTINGS.hero_tagline
+            : data.settings.hero_tagline;
+        const cleanSubtitle =
+          data.settings.hero_subtitle === 'Discover cafes to work, study, meet and relax.'
+            ? FALLBACK_SETTINGS.hero_subtitle
+            : data.settings.hero_subtitle;
         setSettings({
           ...FALLBACK_SETTINGS,
           ...data.settings,
+          hero_tagline: cleanTagline || FALLBACK_SETTINGS.hero_tagline,
+          hero_subtitle: cleanSubtitle || FALLBACK_SETTINGS.hero_subtitle,
+          bookings_enabled: false,
+          notify_new_booking: false,
           feature_flags: {
             ...DEFAULT_FEATURE_FLAGS,
             ...(data.settings.feature_flags || {}),
+            bookings: false,
           },
           scoring_config: {
             work_ready_weights: {

@@ -25,11 +25,15 @@ import {
 } from '../context/DiscoveryContext';
 import type { LocationItem } from '../types/cms';
 import {
+  clearRecentSearches,
   formatDistanceKm,
   getCafeDetailRoute,
   getStartingPriceLabel,
+  readRecentSearches,
   stripInlineRupeePrice,
+  writeRecentSearch,
 } from '../utils/cafeHelpers';
+import { trackPlatformEvent } from '../utils/analytics';
 import {
   compareCafesBudgetFirst,
   matchCafeToFoodSearch,
@@ -38,14 +42,13 @@ import {
   type SmartSearchMatchResult,
 } from '../utils/smartFoodSearch';
 
-const RECENT_SEARCHES_KEY = 'cafedesk_recent_searches_v1';
 const POPULAR_SEARCHES = [
+  'Wi-Fi cafes in Indiranagar',
+  'Laptop-friendly cafes in Koramangala',
   'Tea under ₹30 near me',
-  'Tea shops in Hesaraghatta',
-  'Bakeries in Peenya',
-  'Coffee under ₹50 in Jalahalli',
-  'Sandwich under ₹80 in HSR Layout',
-  'Cafes in Yelahanka',
+  'Charging sockets in HSR Layout',
+  'Study cafes in Jayanagar',
+  'Coffee in Jalahalli',
 ];
 
 interface UnifiedSuggestion {
@@ -56,31 +59,12 @@ interface UnifiedSuggestion {
   sdkSuggestion?: google.maps.places.AutocompleteSuggestion;
 }
 
-function readRecentSearches(): string[] {
-  try {
-    const raw = localStorage.getItem(RECENT_SEARCHES_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed)
-      ? parsed.filter((s): s is string => typeof s === 'string').slice(0, 5)
-      : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeRecentSearch(term: string) {
-  const clean = term.trim();
-  if (clean.length < 2) return;
-  try {
-    const existing = readRecentSearches().filter(
-      (item) => item.toLowerCase() !== clean.toLowerCase()
-    );
-    localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify([clean, ...existing].slice(0, 5)));
-  } catch {
-    // Ignore storage errors
-  }
-}
+const FACILITY_SHORTCUTS = [
+  { label: 'Cafes with Wi-Fi', desc: 'Filter cafes offering customer Wi-Fi', to: '/discover?wifi=1', match: /wi-?fi|internet|speed|mbps/i },
+  { label: 'Cafes with Charging Sockets', desc: 'Filter spots with power plugs at desks', to: '/discover?sockets=1', match: /socket|plug|power|charging|outlet/i },
+  { label: 'Laptop-Friendly Work Cafes', desc: 'Comfortable laptop desks for remote work', to: '/discover?workFriendly=1', match: /laptop|work|remote|cowork|desk/i },
+  { label: 'Quiet Study Cafes', desc: 'Calm corners for students and exam prep', to: '/discover?quiet=1', match: /study|quiet|student|exam|read|calm/i },
+];
 
 interface CafeAutocompleteSearchProps {
   id?: string;
@@ -96,7 +80,7 @@ export function CafeAutocompleteSearch({
   value,
   onChange,
   onSubmitQuery,
-  placeholder = 'Search cafes, tea shops, bakeries, snacks, or any locality...',
+  placeholder = 'Search cafes, locations, coffee, food or facilities...',
   inputClassName = 'w-full h-12 pl-10 pr-10 rounded-xl bg-[#faf7f2] border border-[#d6cbba] text-sm text-[#1c1613] placeholder:text-[#8c7a6b] focus:border-[#b45309]',
 }: CafeAutocompleteSearchProps) {
   const navigate = useNavigate();
@@ -126,8 +110,8 @@ export function CafeAutocompleteSearch({
   }, []);
 
   const saveTerm = (term: string) => {
-    writeRecentSearch(term);
-    setRecentSearches(readRecentSearches());
+    setRecentSearches(writeRecentSearch(term));
+    trackPlatformEvent('search_performed', term, '/discover');
   };
 
   const effectiveLocations = useMemo(
@@ -136,6 +120,12 @@ export function CafeAutocompleteSearch({
   );
 
   const parsedQuery = useMemo(() => parseSmartFoodQuery(value), [value]);
+
+  const matchingFacilities = useMemo(() => {
+    const q = value.trim();
+    if (q.length < 2) return [];
+    return FACILITY_SHORTCUTS.filter((f) => f.match.test(q));
+  }, [value]);
 
   const matchingLocalities = useMemo(() => {
     const q = value.trim().toLowerCase();
@@ -361,7 +351,9 @@ export function CafeAutocompleteSearch({
   const showLiveResults =
     open &&
     trimmedLen >= 2 &&
-    (menuItemMatches.length > 0 ||
+    (matchingFacilities.length > 0 ||
+      matchingLocalities.length > 0 ||
+      menuItemMatches.length > 0 ||
       curatedMatches.length > 0 ||
       liveSuggestions.length > 0 ||
       loadingSuggestions ||
@@ -415,13 +407,13 @@ export function CafeAutocompleteSearch({
           {recentSearches.length > 0 && (
             <div className="border-b border-[#e6ddd0]">
               <div className="px-3.5 py-2 bg-[#faf7f2] flex items-center justify-between">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#5c4e45]">
+                <span className="text-[11px] font-semibold text-[#5c4e45]">
                   Recent Searches
                 </span>
                 <button
                   type="button"
                   onClick={() => {
-                    localStorage.removeItem(RECENT_SEARCHES_KEY);
+                    clearRecentSearches();
                     setRecentSearches([]);
                   }}
                   className="text-[11px] font-medium text-[#b45309] hover:underline py-1"
@@ -444,26 +436,16 @@ export function CafeAutocompleteSearch({
           )}
 
           <div>
-            <p className="px-3.5 py-2 bg-[#faf7f2] text-[10px] font-semibold uppercase tracking-wider text-[#b45309]">
-              Popular Local Searches
+            <p className="px-3.5 py-2 bg-[#faf7f2] text-[11px] font-semibold text-[#b45309]">
+              Popular Searches in Bengaluru
             </p>
             <div className="p-2.5 flex flex-wrap gap-1.5">
-              {(menuPricingUnlocked
-                ? POPULAR_SEARCHES
-                : [
-                    'Masala Chai near me',
-                    'Cafe Latte in Koramangala',
-                    'Burger & Fries',
-                    'Sandwich in HSR Layout',
-                    'Breakfast near me',
-                    'Snacks in Indiranagar',
-                  ]
-              ).map((term) => (
+              {POPULAR_SEARCHES.map((term) => (
                 <button
                   key={term}
                   type="button"
                   onClick={() => handleSelectQuickTerm(term)}
-                  className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-full bg-[#faf7f2] hover:bg-[#fef3c7] border border-[#e6ddd0] text-xs font-medium text-[#1c1613] transition-colors"
+                  className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg bg-[#faf7f2] hover:bg-[#fef3c7] border border-[#e6ddd0] text-xs font-medium text-[#1c1613] transition-colors"
                 >
                   <TrendingUp className="w-3 h-3 text-[#b45309]" aria-hidden="true" />
                   <span>{term}</span>
@@ -517,10 +499,37 @@ export function CafeAutocompleteSearch({
             </button>
           )}
 
+          {/* Matching Facilities */}
+          {matchingFacilities.length > 0 && (
+            <div className="border-b border-[#e6ddd0]">
+              <p className="px-3.5 py-2 bg-[#faf7f2] text-[11px] font-semibold text-[#1b4d3e]">
+                Facility Filters
+              </p>
+              {matchingFacilities.map((fac) => (
+                <button
+                  key={fac.label}
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    saveTerm(fac.label);
+                    navigate(fac.to);
+                  }}
+                  className="w-full text-left px-3.5 py-2.5 min-h-[46px] hover:bg-[#faf7f2] flex items-center justify-between gap-3 transition-colors border-t border-[#f3ede3] first:border-t-0"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-[#1c1613] truncate">{fac.label}</p>
+                    <p className="text-[11px] text-[#5c4e45] truncate">{fac.desc}</p>
+                  </div>
+                  <span className="text-xs font-semibold text-[#1b4d3e] shrink-0">Filter &rarr;</span>
+                </button>
+              ))}
+            </div>
+          )}
+
           {/* Matching Bengaluru Neighbourhoods */}
           {matchingLocalities.length > 0 && (
             <div className="border-b border-[#e6ddd0]">
-              <p className="px-3.5 py-2 bg-[#faf7f2] text-[10px] font-semibold uppercase tracking-wider text-[#b45309]">
+              <p className="px-3.5 py-2 bg-[#faf7f2] text-[11px] font-semibold text-[#b45309]">
                 Bengaluru Neighbourhoods
               </p>
               {matchingLocalities.map((loc) => (

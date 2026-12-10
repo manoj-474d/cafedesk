@@ -9,16 +9,20 @@ import {
   Building2,
   Check,
   CheckCircle2,
+  Clock,
+  Compass,
   Copy,
   Crown,
   FolderPlus,
   Globe,
   Heart,
+  History,
   Lock,
   LogOut,
   MailCheck,
   Receipt,
   RefreshCw,
+  Search,
   Share2,
   Shield,
   Sliders,
@@ -40,7 +44,13 @@ import { useDiscovery } from '../context/DiscoveryContext';
 import { isSupabaseConfigured, supabase, syncOwnSupabaseProfile } from '../lib/supabase';
 import type { ExplorerAchievementStatus } from '../types/cms';
 import type { PaymentRecord, SubscriptionHistoryItem } from '../types/subscription';
-import { useDocumentMeta } from '../utils/cafeHelpers';
+import {
+  clearRecentSearches,
+  getStartingPriceLabel,
+  readRecentSearches,
+  useDocumentMeta,
+} from '../utils/cafeHelpers';
+import { getRecentlyViewedSlugs } from '../utils/cafeRecommendations';
 
 export function AccountPage() {
   const navigate = useNavigate();
@@ -159,6 +169,8 @@ export function AccountPage() {
   const [prefsBusy, setPrefsBusy] = useState(false);
   const [prefsSavedMsg, setPrefsSavedMsg] = useState('');
   const [prefsErrorMsg, setPrefsErrorMsg] = useState('');
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => readRecentSearches(8));
+  const [recentlyViewedSlugs] = useState<string[]>(() => getRecentlyViewedSlugs());
 
   useEffect(() => {
     if (!loading && !authenticated) {
@@ -321,8 +333,18 @@ export function AccountPage() {
         if (scoreDiff !== 0) return scoreDiff;
         return Number(b.verified) - Number(a.verified) || (b.rating ?? 0) - (a.rating ?? 0);
       })
-      .slice(0, 3);
+      .slice(0, 4);
   }, [locations, savedCafes, getEffectiveLocation, prefs]);
+
+  const recentlyViewedCafes = useMemo(() => {
+    if (!prefs.save_visit_history || recentlyViewedSlugs.length === 0) return [];
+    const effective = locations.map((l) => getEffectiveLocation(l));
+    const byKey = new Map(effective.map((c) => [c.slug, c]));
+    return recentlyViewedSlugs
+      .map((slug) => byKey.get(slug) || effective.find((c) => c.id === slug))
+      .filter((c): c is NonNullable<typeof c> => Boolean(c))
+      .slice(0, 4);
+  }, [locations, getEffectiveLocation, recentlyViewedSlugs, prefs.save_visit_history]);
 
   if (loading || !authenticated || !user) {
     return (
@@ -636,7 +658,7 @@ export function AccountPage() {
               </h2>
               <p className="text-xs sm:text-sm opacity-90">
                 {isSuspended
-                  ? 'Your Cafe Desk paid access has been suspended by an administrator. Premium cafe Wi-Fi, socket, menu, and booking features are locked.'
+                  ? 'Your Cafe Desk paid access has been suspended by an administrator. Premium cafe Wi-Fi speeds, socket counts, and full menu pricing are locked.'
                   : `${expiredPlanName || subscription?.plan_name || 'Your paid plan'} has ended and your account is currently on Free Preview mode. Renew your subscription to restore full cafe access.`}
               </p>
             </div>
@@ -654,22 +676,22 @@ export function AccountPage() {
         </section>
       )}
 
-      {/* Header Banner */}
+      {/* Welcome Header Banner */}
       <header className="rounded-2xl bg-white border border-[#e6ddd0] p-5 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6 shadow-xs">
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center gap-2.5">
             {isSuspended ? (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#fef2f2] border border-[#fecaca] text-[#991b1b] text-xs font-semibold">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#fef2f2] border border-[#fecaca] text-[#991b1b] text-xs font-semibold">
                 <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Suspended · {subscription?.plan_name || 'Subscription'}</span>
               </span>
             ) : isExpired ? (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#fffbeb] border border-[#fde68a] text-[#92400e] text-xs font-semibold">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#fffbeb] border border-[#fde68a] text-[#92400e] text-xs font-semibold">
                 <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Expired · {expiredPlanName || subscription?.plan_name || 'Paid Plan'}</span>
               </span>
             ) : isSubscribed && tier === 'premium' ? (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#1c1613] text-[#faf7f2] text-xs font-semibold">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1c1613] text-[#faf7f2] text-xs font-semibold">
                 <Crown className="w-3.5 h-3.5 text-[#f59e0b]" aria-hidden="true" />
                 <span>
                   {subscription?.plan_name || 'Cafe Desk Plus Annual'} · ₹
@@ -677,20 +699,20 @@ export function AccountPage() {
                 </span>
               </span>
             ) : isSubscribed ? (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#fef3c7] border border-[#fde68a] text-[#92400e] text-xs font-semibold">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#fef3c7] border border-[#fde68a] text-[#92400e] text-xs font-semibold">
                 <Sparkles className="w-3.5 h-3.5 text-[#b45309]" aria-hidden="true" />
                 <span>
                   {subscription?.plan_name || 'Cafe Desk Plus'} · ₹{subscription?.price_inr ?? 79}
                 </span>
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#ecfdf5] border border-[#bbf7d0] text-[#1b4d3e] text-xs font-semibold">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#ecfdf5] border border-[#bbf7d0] text-[#1b4d3e] text-xs font-semibold">
                 Free Explorer · ₹0 Forever
               </span>
             )}
 
             {user.email_verified ? (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#ecfdf5] border border-[#bbf7d0] text-[#1b4d3e] text-xs font-semibold">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#ecfdf5] border border-[#bbf7d0] text-[#1b4d3e] text-xs font-semibold">
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>Email Verified</span>
               </span>
@@ -707,10 +729,10 @@ export function AccountPage() {
           </div>
 
           <h1 className="font-serif-display text-3xl sm:text-4xl font-semibold text-[#1c1613]">
-            {user.name}
+            Welcome back, {user.name.split(' ')[0] || user.name}
           </h1>
           <p className="text-sm text-[#57493f]">
-            {user.email}
+            {user.name} · {user.email}
             {user.phone ? ` · ${user.phone}` : ''}
           </p>
         </div>
@@ -770,12 +792,12 @@ export function AccountPage() {
         </section>
       )}
 
-      {/* Subscription Status & Profile Row */}
+      {/* Subscription Status & Account Info Row */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <section className="lg:col-span-7 rounded-2xl bg-white border border-[#e6ddd0] p-5 sm:p-6 space-y-5 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-serif-display text-2xl font-semibold text-[#1c1613]">
-              Subscription Management
+              Subscription Status
             </h2>
             <Link to="/pricing" className="text-xs font-semibold text-[#b45309] hover:underline">
               Compare All Plans &rarr;
@@ -894,7 +916,7 @@ export function AccountPage() {
               <UserCheck className="w-4 h-4" />
             </div>
             <h2 className="font-serif-display text-2xl font-semibold text-[#1c1613]">
-              Profile &amp; Security
+              Account Info &amp; Security
             </h2>
           </div>
 
@@ -1003,7 +1025,7 @@ export function AccountPage() {
         </section>
       </div>
 
-      {/* Saved Cafes & Favourites + Personal Collections */}
+      {/* My Favourite Cafes + Personal Collections */}
       <section
         id="saved"
         className="scroll-mt-24 rounded-2xl bg-white border border-[#e6ddd0] p-5 sm:p-6 space-y-6 shadow-xs"
@@ -1014,7 +1036,7 @@ export function AccountPage() {
               Your Cafe Desk Library
             </span>
             <h2 className="font-serif-display text-2xl sm:text-3xl font-semibold text-[#1c1613]">
-              Saved Favourites &amp; Personal Collections
+              My Favourite Cafes &amp; Collections
             </h2>
           </div>
           {!canUseCollections && (
@@ -1035,12 +1057,12 @@ export function AccountPage() {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Saved & Favourites — Free for Everyone */}
+          {/* My Favourite Cafes — Free for Everyone */}
           <div className="lg:col-span-6 space-y-3">
             <h3 className="text-sm font-semibold text-[#1c1613] flex items-center gap-2">
               <Bookmark className="w-4 h-4 text-[#b45309]" />
-              <span>Saved &amp; Favourites ({savedCafes.length})</span>
-              <span className="ml-auto inline-flex items-center px-2 py-0.5 rounded-full bg-[#ecfdf5] border border-[#bbf7d0] text-[#1b4d3e] text-[10px] font-semibold">
+              <span>My Favourite Cafes ({savedCafes.length})</span>
+              <span className="ml-auto inline-flex items-center px-2 py-0.5 rounded-lg bg-[#ecfdf5] border border-[#bbf7d0] text-[#1b4d3e] text-[10px] font-semibold">
                 Free Feature
               </span>
             </h3>
@@ -1146,7 +1168,7 @@ export function AccountPage() {
                           disabled={exists || busy}
                           onClick={() => void handleAddPresetCollection(preset)}
                           title={preset.description}
-                          className={`min-h-[36px] px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
+                          className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-semibold border transition-colors ${
                             exists
                               ? 'bg-[#ecfdf5] border-[#bbf7d0] text-[#1b4d3e] cursor-default'
                               : 'bg-[#faf7f2] border-[#d6cbba] hover:border-[#b45309] text-[#1c1613]'
@@ -1170,7 +1192,7 @@ export function AccountPage() {
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="text-sm font-semibold text-[#1c1613]">{col.name}</p>
                             {col.is_public && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#ecfdf5] border border-[#bbf7d0] text-[#1b4d3e] text-[10px] font-semibold">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#ecfdf5] border border-[#bbf7d0] text-[#1b4d3e] text-[10px] font-semibold">
                                 <Globe className="w-3 h-3" aria-hidden="true" />
                                 Public
                               </span>
@@ -1272,6 +1294,119 @@ export function AccountPage() {
         </div>
       </section>
 
+      {/* Recently Viewed Cafes & Search History */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <section className="lg:col-span-7 rounded-2xl bg-white border border-[#e6ddd0] p-5 sm:p-6 space-y-4 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-lg bg-[#fef3c7] border border-[#fde68a] flex items-center justify-center text-[#b45309]">
+                <Clock className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="font-serif-display text-2xl font-semibold text-[#1c1613]">
+                  Recently Viewed Cafes
+                </h2>
+                <p className="text-xs text-[#57493f]">
+                  Pick up right where you left off across Bengaluru cafes.
+                </p>
+              </div>
+            </div>
+            <Link to="/discover" className="text-xs font-semibold text-[#b45309] hover:underline">
+              Explore All &rarr;
+            </Link>
+          </div>
+
+          {!prefs.save_visit_history ? (
+            <p className="text-xs text-[#57493f] p-4 rounded-xl bg-[#faf7f2] border border-[#e6ddd0]">
+              Visit history is paused in your privacy settings below. Enable it anytime to see cafes
+              you recently viewed.
+            </p>
+          ) : recentlyViewedCafes.length === 0 ? (
+            <div className="p-4 rounded-xl bg-[#faf7f2] border border-dashed border-[#d6cbba] text-xs text-[#57493f] space-y-1.5">
+              <p>You haven&apos;t viewed any cafe detail pages on this browser yet.</p>
+              <Link
+                to="/discover"
+                className="inline-flex items-center gap-1 font-semibold text-[#b45309] hover:underline"
+              >
+                Start discovering Bengaluru cafes &rarr;
+              </Link>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {recentlyViewedCafes.map((cafe) => (
+                <Link
+                  key={cafe.id}
+                  to={`/cafe/${encodeURIComponent(cafe.slug)}`}
+                  className="rounded-xl border border-[#e6ddd0] p-3.5 bg-[#faf7f2] hover:border-[#b45309] transition-colors flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold text-[#b45309] truncate">{cafe.area}</p>
+                    <p className="text-sm font-semibold text-[#1c1613] truncate">{cafe.name}</p>
+                    <p className="text-[11px] font-mono-data text-[#57493f] tabular-nums">
+                      {getStartingPriceLabel(cafe)}
+                    </p>
+                  </div>
+                  <ArrowUpRight className="w-4 h-4 text-[#57493f] shrink-0" aria-hidden="true" />
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="lg:col-span-5 rounded-2xl bg-white border border-[#e6ddd0] p-5 sm:p-6 space-y-4 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-lg bg-[#ecfdf5] border border-[#bbf7d0] flex items-center justify-center text-[#1b4d3e]">
+                <History className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="font-serif-display text-2xl font-semibold text-[#1c1613]">
+                  Search History
+                </h2>
+                <p className="text-xs text-[#57493f]">Your recent Bengaluru cafe searches.</p>
+              </div>
+            </div>
+            {recentSearches.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  clearRecentSearches();
+                  setRecentSearches([]);
+                }}
+                className="text-xs font-semibold text-[#57493f] hover:text-[#dc2626] transition-colors"
+              >
+                Clear History
+              </button>
+            )}
+          </div>
+
+          {recentSearches.length === 0 ? (
+            <div className="p-4 rounded-xl bg-[#faf7f2] border border-dashed border-[#d6cbba] text-xs text-[#57493f] space-y-1.5">
+              <p>No recent searches yet. Try searching by area, coffee, or study facilities.</p>
+              <Link
+                to="/cafe-finder"
+                className="inline-flex items-center gap-1 font-semibold text-[#1b4d3e] hover:underline"
+              >
+                Try Smart Cafe Match &rarr;
+              </Link>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {recentSearches.map((term) => (
+                <Link
+                  key={term}
+                  to={`/discover?q=${encodeURIComponent(term)}`}
+                  className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-xl bg-[#faf7f2] border border-[#d6cbba] hover:border-[#b45309] text-xs font-medium text-[#1c1613] transition-colors"
+                >
+                  <Search className="w-3.5 h-3.5 text-[#b45309]" aria-hidden="true" />
+                  <span>{term}</span>
+                </Link>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+
       {/* CafeDesk Explorer Badges & Milestones */}
       <section className="rounded-2xl bg-white border border-[#e6ddd0] p-5 sm:p-6 space-y-5 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1288,7 +1423,7 @@ export function AccountPage() {
               </h2>
             </div>
           </div>
-          <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#ecfdf5] border border-[#bbf7d0] text-[#1b4d3e] text-xs font-semibold font-mono-data">
+          <span className="inline-flex items-center px-3 py-1 rounded-lg bg-[#ecfdf5] border border-[#bbf7d0] text-[#1b4d3e] text-xs font-semibold font-mono-data">
             {displayedAchievements.filter((a) => a.unlocked).length} / {displayedAchievements.length} Unlocked
           </span>
         </div>
@@ -1313,7 +1448,7 @@ export function AccountPage() {
                     </p>
                   </div>
                   {badge.unlocked ? (
-                    <span className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#1b4d3e] text-white text-[10px] font-semibold">
+                    <span className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#1b4d3e] text-white text-[10px] font-semibold">
                       <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
                       <span>Earned</span>
                     </span>
@@ -1353,7 +1488,7 @@ export function AccountPage() {
                   Earn points by reviewing cafes (+15), reporting accuracy fixes (+10), or sharing photos &amp; menu prices (+5 to +25).
                 </p>
               </div>
-              <span className="font-mono-data tabular-nums px-3.5 py-1.5 rounded-full bg-[#fef3c7] border border-[#fde68a] text-[#92400e] text-xs font-bold">
+              <span className="font-mono-data tabular-nums px-3.5 py-1.5 rounded-lg bg-[#fef3c7] border border-[#fde68a] text-[#92400e] text-xs font-bold">
                 {pointsData.totalPoints} Contribution Points
               </span>
             </div>
@@ -1422,7 +1557,7 @@ export function AccountPage() {
               </div>
               <div className="flex items-center gap-2">
                 {unreadNotifications > 0 && (
-                  <span className="font-mono-data px-2.5 py-0.5 rounded-full bg-[#b45309] text-white text-xs font-semibold">
+                  <span className="font-mono-data px-2.5 py-0.5 rounded-lg bg-[#b45309] text-white text-xs font-semibold">
                     {unreadNotifications} unread
                   </span>
                 )}
@@ -1570,7 +1705,7 @@ export function AccountPage() {
                               : [...p.favourite_areas, area],
                           }))
                         }
-                        className={`min-h-[36px] px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
+                        className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-semibold border transition-colors ${
                           active
                             ? 'bg-[#1c1613] text-white border-[#1c1613]'
                             : 'bg-[#faf7f2] border-[#d6cbba] text-[#1c1613] hover:border-[#b45309]'
@@ -1608,7 +1743,7 @@ export function AccountPage() {
                               : [...p.favourite_categories, cat],
                           }))
                         }
-                        className={`min-h-[36px] px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
+                        className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-semibold border transition-colors ${
                           active
                             ? 'bg-[#b45309] text-white border-[#b45309]'
                             : 'bg-[#faf7f2] border-[#d6cbba] text-[#1c1613] hover:border-[#b45309]'
@@ -1738,23 +1873,25 @@ export function AccountPage() {
         </section>
       </div>
 
-      {/* Personalized Cafe Recommendations */}
+      {/* Recommended Cafes */}
       <section className="rounded-2xl bg-white border border-[#e6ddd0] p-5 sm:p-6 space-y-4 shadow-xs">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <span className="inline-block text-xs uppercase tracking-[0.14em] font-semibold text-[#1b4d3e] mb-1">
-              Personalized For You
-            </span>
-            <h2 className="font-serif-display text-2xl font-semibold text-[#1c1613]">
-              Recommended Bengaluru Cafes
-            </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-lg bg-[#ecfdf5] border border-[#bbf7d0] flex items-center justify-center text-[#1b4d3e]">
+              <Compass className="w-4 h-4" aria-hidden="true" />
+            </div>
+            <div>
+              <span className="inline-block text-xs uppercase tracking-[0.14em] font-semibold text-[#1b4d3e]">
+                Personalized For You
+              </span>
+              <h2 className="font-serif-display text-2xl font-semibold text-[#1c1613]">
+                Recommended Cafes
+              </h2>
+            </div>
           </div>
-          {!isSubscribed && (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#fef3c7] border border-[#fde68a] text-[#92400e] text-[11px] font-semibold">
-              <Lock className="w-3.5 h-3.5" />
-              <span>{isExpired ? 'Expired' : 'Plus ₹79'}</span>
-            </span>
-          )}
+          <Link to="/cafe-finder" className="text-xs font-semibold text-[#b45309] hover:underline">
+            Find My Perfect Cafe &rarr;
+          </Link>
         </div>
 
         {!prefs.personalisation_enabled ? (
@@ -1762,36 +1899,31 @@ export function AccountPage() {
             Personalisation is paused in your privacy settings above. Enable it anytime to see
             recommendations matched to your areas and categories.
           </p>
-        ) : isSubscribed ? (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        ) : recommendedCafes.length === 0 ? (
+          <p className="text-xs text-[#57493f] p-4 rounded-xl bg-[#faf7f2] border border-[#e6ddd0]">
+            Save a few favourite cafes or select preferred Bengaluru areas above to get tailored
+            cafe picks.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {recommendedCafes.map((cafe) => (
               <Link
                 key={cafe.id}
                 to={`/cafe/${encodeURIComponent(cafe.slug)}`}
-                className="rounded-xl border border-[#e6ddd0] p-4 bg-[#faf7f2] hover:border-[#b45309] space-y-1.5 transition-colors"
+                className="rounded-xl border border-[#e6ddd0] p-4 bg-[#faf7f2] hover:border-[#b45309] space-y-1.5 transition-colors flex flex-col justify-between"
               >
-                <p className="text-xs font-semibold text-[#b45309]">{cafe.area}</p>
-                <p className="font-serif-display text-lg font-semibold text-[#1c1613]">
-                  {cafe.name}
+                <div className="space-y-1">
+                  <p className="text-xs font-semibold text-[#b45309]">{cafe.area}</p>
+                  <p className="font-serif-display text-lg font-semibold text-[#1c1613] leading-snug">
+                    {cafe.name}
+                  </p>
+                  <p className="text-xs text-[#57493f] line-clamp-2">{cafe.verdict}</p>
+                </div>
+                <p className="pt-2 text-[11px] font-mono-data font-semibold text-[#1b4d3e] tabular-nums">
+                  {getStartingPriceLabel(cafe)}
                 </p>
-                <p className="text-xs text-[#57493f] line-clamp-2">{cafe.verdict}</p>
               </Link>
             ))}
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl bg-[#faf7f2] border border-[#e6ddd0] text-xs">
-            <span className="text-[#57493f]">
-              {isExpired
-                ? 'Your subscription has expired. Renew to restore personalized Bengaluru cafe recommendations matched to your saved areas.'
-                : 'Upgrade to Cafe Desk Plus for tailored Bengaluru cafe recommendations matched to your saved areas and work preferences.'}
-            </span>
-            <button
-              type="button"
-              onClick={() => openCheckout(isExpired ? renewTargetPlanId : 'plus')}
-              className="inline-flex items-center justify-center min-h-[44px] px-4 py-2 rounded-lg bg-[#b45309] hover:bg-[#92400e] text-white font-semibold transition-colors"
-            >
-              {isExpired ? 'Renew Subscription' : 'Upgrade ₹79/mo'}
-            </button>
           </div>
         )}
       </section>

@@ -435,6 +435,11 @@ export function matchesBudgetBracket(
     if (lowestMenuPrice !== null && lowestMenuPrice <= 300) return true;
     return false;
   }
+  if (bracketId === 'under-500') {
+    if (avgCost !== null && avgCost <= 500) return true;
+    if (lowestMenuPrice !== null && lowestMenuPrice <= 500) return true;
+    return /₹100|₹200|₹300|₹400|Budget|Moderate/i.test(priceRange);
+  }
   if (bracketId === '300-plus') {
     if (avgCost !== null) return avgCost >= 300;
     if (lowestMenuPrice !== null) return lowestMenuPrice >= 300;
@@ -699,7 +704,79 @@ export function getStartingPriceLabel(
   if (loc.avg_cost_per_person !== null && loc.avg_cost_per_person > 0) {
     return `Avg ₹${loc.avg_cost_per_person}`;
   }
+  if (loc.price_range && loc.price_range.trim()) {
+    return loc.price_range.trim();
+  }
   return 'Price not available';
+}
+
+export function getPublicBudgetLabel(
+  loc: Pick<LocationItem, 'avg_cost_per_person' | 'price_range'>
+): string {
+  if (loc.avg_cost_per_person !== null && loc.avg_cost_per_person > 0) {
+    return `~₹${loc.avg_cost_per_person} avg`;
+  }
+  if (loc.price_range && loc.price_range.trim()) {
+    return loc.price_range.trim();
+  }
+  return 'Price not available';
+}
+
+export function isRecentlyUpdatedCafe(
+  loc: Pick<LocationItem, 'last_verified_date' | 'updated_at'>
+): boolean {
+  const now = Date.now();
+  const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+  if (loc.last_verified_date) {
+    const parsed = Date.parse(loc.last_verified_date);
+    if (Number.isFinite(parsed) && parsed <= now && now - parsed <= thirtyDaysMs) {
+      return true;
+    }
+  }
+  if (typeof loc.updated_at === 'number' && loc.updated_at > 0 && loc.updated_at <= now) {
+    return now - loc.updated_at <= thirtyDaysMs;
+  }
+  return false;
+}
+
+export const RECENT_SEARCHES_KEY = 'cafedesk_recent_searches_v1';
+
+export function readRecentSearches(limit = 6): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(RECENT_SEARCHES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((s): s is string => typeof s === 'string' && s.trim().length > 0).slice(0, limit)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function writeRecentSearch(term: string, limit = 6): string[] {
+  const clean = term.trim();
+  if (typeof window === 'undefined' || clean.length < 2) return readRecentSearches(limit);
+  try {
+    const existing = readRecentSearches(12).filter(
+      (item) => item.toLowerCase() !== clean.toLowerCase()
+    );
+    const next = [clean, ...existing].slice(0, limit);
+    window.localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next));
+    return next;
+  } catch {
+    return [];
+  }
+}
+
+export function clearRecentSearches(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(RECENT_SEARCHES_KEY);
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 /**

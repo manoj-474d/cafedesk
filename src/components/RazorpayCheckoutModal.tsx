@@ -16,6 +16,7 @@ import {
   useAuth,
   type AuthResponsePayload,
 } from '../context/AuthContext';
+import { trackPlatformEvent } from '../utils/analytics';
 
 declare global {
   interface Window {
@@ -310,6 +311,11 @@ export function RazorpayCheckoutModal() {
                 applyAuthPayload(verData);
               }
               if (verData.payment) setReceipt(verData.payment);
+              trackPlatformEvent('subscription_upgrade', `${planName} (${checkoutPlan})`, '/pricing', {
+                plan_id: checkoutPlan,
+                amount_inr: verData.payment?.amount_inr ?? amountInr,
+                method,
+              });
             } catch {
               setError('Network error while verifying payment signature.');
             } finally {
@@ -401,6 +407,11 @@ export function RazorpayCheckoutModal() {
         applyAuthPayload(verifyData);
       }
       if (verifyData.payment) setReceipt(verifyData.payment);
+      trackPlatformEvent('subscription_upgrade', `${planName} (${checkoutPlan})`, '/pricing', {
+        plan_id: checkoutPlan,
+        amount_inr: verifyData.payment?.amount_inr ?? amountInr,
+        method,
+      });
       setProcessing(false);
     } catch (err) {
       const msg =

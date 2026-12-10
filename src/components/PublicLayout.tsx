@@ -21,6 +21,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useCms } from '../context/CmsContext';
 import { buildWhatsAppUrl, safeExternalHttpUrl, safeLinkHref } from '../utils/cafeHelpers';
+import { getAnalyticsConsent, setAnalyticsConsent } from '../utils/analytics';
 import { CafeAutocompleteSearch } from './CafeAutocompleteSearch';
 
 export function PublicLayout() {
@@ -31,6 +32,7 @@ export function PublicLayout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
   const [quickSearchQuery, setQuickSearchQuery] = useState('');
+  const [analyticsConsent, setConsentState] = useState(() => getAnalyticsConsent());
 
   const headerLinks = navigation.filter((n) => n.location === 'header' && n.visible);
   const footerLinks = navigation.filter((n) => n.location === 'footer' && n.visible);
@@ -178,7 +180,7 @@ export function PublicLayout() {
             aria-label="Primary navigation"
             className="hidden md:flex items-center gap-5 lg:gap-6 text-sm font-medium text-[#5c4e45]"
           >
-            {headerLinks.map((item) => {
+            {headerLinks.slice(0, 5).map((item) => {
               const safeUrl = safeLinkHref(item.url) || '/';
               return item.is_external ? (
                 <a
@@ -186,7 +188,7 @@ export function PublicLayout() {
                   href={safeExternalHttpUrl(item.url) || '#'}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="hover:text-[#1c1613] transition-colors whitespace-nowrap shrink-0"
+                  className="hover:text-[#1c1613] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
                 >
                   {item.label}
                 </a>
@@ -195,8 +197,8 @@ export function PublicLayout() {
                   key={item.id}
                   to={safeUrl}
                   className={({ isActive }) =>
-                    `hover:text-[#1c1613] transition-colors whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-lg ${
-                      isActive ? 'text-[#b45309] bg-[#fef3c7]/70 font-semibold' : ''
+                    `hover:text-[#1c1613] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 px-2 py-1 rounded-lg ${
+                      isActive ? 'text-[#b45309] font-semibold' : ''
                     }`
                   }
                 >
@@ -327,9 +329,9 @@ export function PublicLayout() {
             <Link
               to="/submit"
               onClick={() => setMobileMenuOpen(false)}
-              className="flex items-center min-h-[44px] px-3 rounded-xl text-sm font-medium text-[#1c1613] hover:bg-white"
+              className="flex items-center min-h-[44px] px-3 rounded-xl text-sm font-semibold text-[#1b4d3e] hover:bg-white"
             >
-              Suggest a Cafe
+              Know a Great Cafe? Suggest It!
             </Link>
             <Link
               to="/owners"
@@ -449,8 +451,8 @@ export function PublicLayout() {
                 <span className="font-serif-display text-2xl font-bold text-white">
                   {settings.brand_name}
                 </span>
-                <span className="text-xs px-2.5 py-0.5 rounded-full bg-white/10 text-[#f59e0b] font-medium">
-                  Bengaluru
+                <span className="text-xs text-[#f59e0b] font-medium">
+                  · Bengaluru
                 </span>
               </div>
               <p className="text-sm text-[#d6cbba] max-w-sm leading-relaxed">
@@ -508,6 +510,13 @@ export function PublicLayout() {
                 Connect
               </p>
               <div className="flex flex-col gap-2 text-sm text-[#d6cbba]">
+                <Link
+                  to="/submit"
+                  className="inline-flex items-center gap-2 min-h-[36px] text-[#f59e0b] font-semibold hover:text-white transition-colors"
+                >
+                  <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Know a Great Cafe? Suggest It!</span>
+                </Link>
                 <a
                   href={waUrl}
                   target="_blank"
@@ -515,7 +524,7 @@ export function PublicLayout() {
                   className="inline-flex items-center gap-2 min-h-[36px] hover:text-white transition-colors"
                 >
                   <MessageCircle className="w-4 h-4 text-[#f59e0b]" aria-hidden="true" />
-                  <span>WhatsApp Concierge</span>
+                  <span>WhatsApp Support</span>
                 </a>
                 {safeExternalHttpUrl(settings.instagram_url) && (
                   <a
@@ -534,7 +543,7 @@ export function PublicLayout() {
                   className="inline-flex items-center gap-2 min-h-[36px] text-left hover:text-white transition-colors"
                 >
                   <Lightbulb className="w-4 h-4 text-[#f59e0b]" aria-hidden="true" />
-                  <span>Suggest an Idea</span>
+                  <span>Share Platform Feedback</span>
                 </button>
               </div>
             </div>
@@ -576,7 +585,20 @@ export function PublicLayout() {
 
           <div className="mt-6 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-[#a89a8e]">
             <p>{settings.footer_copyright}</p>
-            <p>{settings.business_legal_name}</p>
+            <div className="flex flex-wrap items-center gap-4">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !analyticsConsent;
+                  setAnalyticsConsent(next);
+                  setConsentState(next);
+                }}
+                className="text-xs text-[#d6cbba] hover:text-white underline underline-offset-4"
+              >
+                Analytics: {analyticsConsent ? 'Enabled (Opt out)' : 'Paused (Enable)'}
+              </button>
+              <p>{settings.business_legal_name}</p>
+            </div>
           </div>
         </div>
       </footer>

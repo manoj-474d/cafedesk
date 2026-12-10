@@ -27,6 +27,7 @@ import {
   savePendingAuthNext,
   useDocumentMeta,
 } from '../utils/cafeHelpers';
+import { trackPlatformEvent } from '../utils/analytics';
 
 type AuthMode = 'login' | 'signup' | 'forgot' | 'reset';
 
@@ -69,13 +70,25 @@ export function AuthPage() {
   const queryNext = searchParams.get('next');
   const rawNext = isSafeInternalNextPath(queryNext) ? queryNext! : readPendingAuthNext();
   const nextPath = isSafeInternalNextPath(rawNext) ? rawNext : '/';
-  const isCafeRedirect = nextPath.startsWith('/locations/') || nextPath.startsWith('/cafe/');
+  const isCafeRedirect =
+    nextPath.startsWith('/locations/') ||
+    nextPath.startsWith('/cafe/') ||
+    nextPath.startsWith('/discover') ||
+    nextPath.startsWith('/cafe-finder');
 
   useEffect(() => {
     if (isSafeInternalNextPath(queryNext)) {
       savePendingAuthNext(queryNext!);
     }
   }, [queryNext]);
+
+  useEffect(() => {
+    trackPlatformEvent('login_page_view', isCafeRedirect ? 'cafe_gate' : initialMode, routerLocation.pathname, {
+      next: nextPath,
+    });
+    // Track once per AuthPage load
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const [mode, setMode] = useState<AuthMode>(
     initialMode === 'signup' || initialMode === 'forgot' || initialMode === 'reset'
@@ -256,6 +269,7 @@ export function AuthPage() {
           if (!response.credential) return;
           setSubmitting(true);
           setError('');
+          trackPlatformEvent('google_login_attempt', nextPath, routerLocation.pathname);
           try {
             const res = await fetch(resolveApiUrl('/api/auth/google'), {
               method: 'POST',
@@ -331,6 +345,7 @@ export function AuthPage() {
     clearAuthError();
     setGoogleLoading(true);
     savePendingAuthNext(nextPath);
+    trackPlatformEvent('google_login_attempt', nextPath, routerLocation.pathname);
     try {
       const { error: oauthErr } = await supabase.auth.signInWithOAuth({
         provider: 'google',
@@ -467,8 +482,8 @@ export function AuthPage() {
             },
           });
           if (sbErr) {
-            if (/already registered/i.test(sbErr.message)) {
-              setError('An account with this email already exists. Please sign in.');
+            if (/already registered|user_already_exists|already exists|duplicate/i.test(sbErr.message)) {
+              setError('An account with this email already exists. Please sign in or reset your password.');
             } else {
               setError(sbErr.message);
             }
@@ -481,10 +496,14 @@ export function AuthPage() {
             Array.isArray(sbData.user.identities) &&
             sbData.user.identities.length === 0
           ) {
-            setError('An account with this email already exists. Please sign in.');
+            setError('An account with this email already exists. Please sign in or reset your password.');
             setSubmitting(false);
             return;
           }
+
+          trackPlatformEvent('registration_success', 'supabase_signup', routerLocation.pathname, {
+            email_verified: Boolean(sbData.session),
+          });
 
           if (sbData.session?.access_token && sbData.user) {
             await syncOwnSupabaseProfile({
@@ -591,10 +610,16 @@ export function AuthPage() {
           error?: string;
         };
         if (!res.ok) {
-          setError(data.error || 'Could not create account.');
+          const msg = data.error || 'Could not create account.';
+          if (res.status === 409 || /already exists|already registered/i.test(msg)) {
+            setError('An account with this email already exists. Please sign in or reset your password.');
+          } else {
+            setError(msg);
+          }
           setSubmitting(false);
           return;
         }
+        trackPlatformEvent('registration_success', 'email_signup', routerLocation.pathname);
         applyAuthPayload(data);
         setNeedsVerificationPrompt(true);
         setSubmitting(false);
@@ -821,12 +846,18 @@ export function AuthPage() {
             {mode === 'forgot' || mode === 'reset'
               ? 'Recover access to your Cafe Desk account cleanly.'
               : isCafeRedirect
-              ? 'Create your free CafeDesk account to discover cafe details, facilities, prices, menus, and more.'
+              ? 'Sign in or create a free CafeDesk account to open full cafe profiles, facilities, photos, and maps—you will return directly where you left off.'
               : mode === 'signup'
-              ? 'Create your free CafeDesk account to discover cafe details, facilities, prices, menus, and more.'
-              : 'Access your Bengaluru cafe details, saved cafes, and personal collections.'}
+              ? 'Create your free CafeDesk account to discover cafe details, facilities, menus, and save favourites.'
+              : 'Access your Bengaluru cafe details, saved favourites, and search history.'}
           </p>
         </div>
+
+        {isCafeRedirect && (mode === 'login' || mode === 'signup') && (
+          <div className="rounded-xl bg-[#fffbeb] border border-[#fde68a] px-3.5 py-2.5 text-left text-xs text-[#92400e] font-medium">
+            After signing in, you&apos;ll continue directly to your selected Bengaluru cafe page.
+          </div>
+        )}
 
         {(mode === 'login' || mode === 'signup') && (
           <div className="rounded-xl bg-[#faf7f2] border border-[#e6ddd0] p-3.5 text-left space-y-1.5">

@@ -189,6 +189,10 @@ export function evaluateCafeAccess(
     (viewer.planId !== null && allowedPlanIds.includes(viewer.planId));
 
   for (const sec of ACCESS_SECTION_KEYS) {
+    if (sec === 'booking') {
+      unlockedSections.booking = false;
+      continue;
+    }
     const override = sectionOverrides[sec];
     let requiresSub: boolean;
 
@@ -218,12 +222,12 @@ export function evaluateCafeAccess(
     }
   }
 
-  const lockedSections = ACCESS_SECTION_KEYS.filter((k) => !unlockedSections[k]);
+  const lockedSections = ACCESS_SECTION_KEYS.filter((k) => k !== 'booking' && !unlockedSections[k]);
   const hasAccess =
     cafeRule === 'free_public' ||
     (viewer.hasActiveSubscription &&
       planAllowedForCafe &&
-      ACCESS_SECTION_KEYS.some((k) => unlockedSections[k]));
+      ACCESS_SECTION_KEYS.some((k) => k !== 'booking' && unlockedSections[k]));
 
   let lockReason: CafeAccessInfo['lockReason'] = 'none';
   if (lockedSections.length > 0 && !hasAccess) {
@@ -292,15 +296,6 @@ export function sanitizeCafeForAccess(
     out.time_limit = null;
     out.avoid_if = null;
     out.claims = [];
-    if (!isGuest) {
-      out.comfortable_seating = 'unknown';
-      out.outdoor_seating = 'unknown';
-      out.suitable_for_studying = 'unknown';
-      out.suitable_for_working = 'unknown';
-      out.noise_level = null;
-      out.laptop_friendly = false;
-      out.best_for = [];
-    }
   }
 
   const stripItemPrice = (text: string): string =>
@@ -312,7 +307,7 @@ export function sanitizeCafeForAccess(
 
   if (isGuest) {
     // Public guest bootstrap keeps price-stripped popular item names for search discovery,
-    // while keeping full menus, menu URLs, and all pricing hidden until login.
+    // while keeping full menus, menu URLs, and itemized food & beverage prices hidden until upgrade.
     out.popular_items = (out.popular_items || []).map(stripItemPrice).filter(Boolean);
     out.menu_services = [];
     out.menu_items = [];
@@ -338,11 +333,12 @@ export function sanitizeCafeForAccess(
   }
 
   if (isGuest || !u.menu_pricing) {
-    out.avg_cost_per_person = null;
-    out.price_range = '';
+    // Preserve high-level price_range & avg_cost_per_person only for Budget Finder & basic preview cards,
+    // while keeping detailed coffee/tea/snacks/desserts/meals item pricing strictly locked behind Paid Plan.
     out.coffee_price = null;
     out.tea_price = null;
     out.snacks_price = null;
+    out.desserts_price = null;
     out.meals_price = null;
   }
 

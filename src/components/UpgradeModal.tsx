@@ -149,7 +149,7 @@ export function UpgradeModal() {
                 ? 'Subscription Access Paused'
                 : isExpired
                 ? 'Renew Your Cafe Desk Subscription'
-                : `Unlock ${upgradePrompt.featureName}`}
+                : 'Unlock More Cafe Details'}
             </h2>
           </div>
 
@@ -172,15 +172,15 @@ export function UpgradeModal() {
                   ? 'Your paid subscription is currently suspended'
                   : isExpired
                   ? `Your ${expiredPlanName || 'Cafe Desk subscription'} has expired`
-                  : `Included in Cafe Desk Plus — ₹${monthlyPrice}/month or ₹${annualPrice}/year`}
+                  : `Find the perfect workspace with CafeDesk Premium — ₹${monthlyPrice}/mo or ₹${annualPrice}/yr`}
               </p>
               <p className="text-xs text-[#5c4e45] leading-relaxed">
                 {isSuspended
-                  ? 'Protected cafe details and booking access are temporarily disabled. Please review your account or contact support.'
+                  ? 'Protected cafe Wi-Fi speeds, socket counts, and full menu pricing are temporarily disabled. Please review your account or contact support.'
                   : isExpired
-                  ? `Renew your subscription to restore ${upgradePrompt.featureName.toLowerCase()}, Wi-Fi passwords, power sockets, complete menus, and bookings.`
+                  ? `Renew your subscription to restore ${upgradePrompt.featureName.toLowerCase()}, Wi-Fi speeds, power sockets, and complete menu prices.`
                   : upgradePrompt.description ||
-                    `An active paid subscription is required to access ${upgradePrompt.featureName.toLowerCase()}, Wi-Fi details, sockets, menus, pricing, and workspace booking.`}
+                    `Find the perfect workspace with CafeDesk Premium. Unlock ${upgradePrompt.featureName.toLowerCase()}, verified Wi-Fi speeds, socket counts, and itemized menu pricing.`}
               </p>
             </div>
           </div>
@@ -189,9 +189,10 @@ export function UpgradeModal() {
             {(plusMonthly?.features ?? [
               'Complete coffee, tea, snacks & meal prices + budget per person',
               'Verified Wi-Fi speeds, passwords, socket availability & workspace details',
-              'Side-by-side cafe comparison & custom personal collections',
-              'Workspace seat bookings & exclusive subscriber perks',
+              'Side-by-side cafe comparison metrics & custom personal collections',
+              'Exclusive cafe partner deals & student discounts',
             ])
+              .filter((feat) => !/booking|reserve|seat/i.test(feat))
               .slice(0, 5)
               .map((feat) => (
                 <li key={feat} className="flex items-start gap-2">

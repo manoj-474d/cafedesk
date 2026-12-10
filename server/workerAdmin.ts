@@ -527,8 +527,8 @@ export function buildWorkerFallbackSettings(): SiteSettings {
     twitter_url: 'https://x.com/cafedesk_space',
     linkedin_url: 'https://linkedin.com/company/cafedesk',
     hero_kicker: 'Bengaluru · Cafe & Workspace Discovery Platform',
-    hero_tagline: 'Find Your Perfect Workspace.',
-    hero_subtitle: 'Discover cafes to work, study, meet and relax.',
+    hero_tagline: 'Find Your Perfect Cafe. Work, Study & Relax.',
+    hero_subtitle: 'Discover affordable, laptop-friendly cafes around Bengaluru.',
     hero_image_url: '/src/assets/images/hero_cafedesk_interior_1794976059561.jpg',
     hero_bg_image_url: '/src/assets/images/hero_cafedesk_interior_1794976059561.jpg',
     hero_cta_primary_label: 'Explore Cafes',
@@ -586,11 +586,11 @@ export function buildWorkerFallbackSettings(): SiteSettings {
     google_site_verification: '',
     currency_code: 'INR',
     currency_symbol: '₹',
-    bookings_enabled: true,
+    bookings_enabled: false,
     booking_lead_hours: 2,
     booking_max_guests: 8,
-    booking_policy_note: 'Tables and power-socket desks are held for 15 minutes past arrival time.',
-    notify_new_booking: true,
+    booking_policy_note: 'CafeDesk is a pure cafe discovery platform and does not offer seat reservations.',
+    notify_new_booking: false,
     notify_new_customer: true,
     notify_new_payment: true,
     notify_new_suggestion: true,
@@ -802,7 +802,20 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
       'site_settings',
       {}
     );
-    const mergedSettings: SiteSettings = { ...defaultSettings, ...storedSettings };
+    const mergedSettings: SiteSettings = { ...defaultSettings, ...storedSettings, bookings_enabled: false, notify_new_booking: false };
+    if (
+      mergedSettings.hero_tagline === 'Find Your Perfect Cafe in Bengaluru.' ||
+      mergedSettings.hero_tagline === 'Find Your Perfect Workspace.'
+    ) {
+      mergedSettings.hero_tagline = defaultSettings.hero_tagline;
+    }
+    if (
+      mergedSettings.hero_subtitle ===
+        'Discover cafes to work, study, meet and relax.' ||
+      mergedSettings.hero_subtitle?.startsWith('Discover hidden gems')
+    ) {
+      mergedSettings.hero_subtitle = defaultSettings.hero_subtitle;
+    }
     if (
       mergedSettings.seo_home_title === 'Cafe Desk – Find Your Perfect Cafe in Bengaluru' ||
       mergedSettings.seo_home_title === 'CafeDesk – Find your desk, find your cafe in Bengaluru' ||
@@ -902,11 +915,10 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
               menu_services: [],
               menu_items: [],
               menu_url: '',
-              avg_cost_per_person: null,
-              price_range: '',
               coffee_price: null,
               tea_price: null,
               snacks_price: null,
+              desserts_price: null,
               meals_price: null,
               facilities: [],
               website_url: '',
@@ -1598,12 +1610,15 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
   }
 
   if (pathname === '/api/admin/overview' && request.method === 'GET') {
-    const [profilesRes, subsRes, paymentsRes, correctionsRes, logsRes] = await Promise.all([
+    const [profilesRes, subsRes, paymentsRes, correctionsRes, logsRes, eventsRes, submissionsRes, storedCafes] = await Promise.all([
       bridge.supabaseServiceRest(env, 'profiles?select=id,full_name,email,created_at&order=created_at.desc&limit=100'),
       bridge.supabaseServiceRest(env, 'user_subscriptions?select=user_id,plan_id,status,expires_at'),
       bridge.supabaseServiceRest(env, 'payments?select=id,receipt_number,plan_id,amount_inr,status,created_at&order=created_at.desc&limit=100'),
       bridge.supabaseServiceRest(env, 'community_corrections?select=id,status'),
       bridge.supabaseServiceRest(env, 'admin_activity_logs?select=id,actor,action,target,previous_value,new_value,created_at&order=id.desc&limit=25'),
+      bridge.supabaseServiceRest(env, 'analytics_events?select=event_name,label,created_at&order=created_at.desc&limit=500'),
+      bridge.supabaseServiceRest(env, 'cafe_submissions?select=id,status'),
+      getCmsKvValue<LocationItem[] | null>(env, bridge, 'cafes_catalog', null),
     ]);
 
     const profiles = profilesRes?.ok ? ((await profilesRes.json().catch(() => [])) as Array<Record<string, unknown>>) : [];
@@ -1611,6 +1626,9 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
     const payments = paymentsRes?.ok ? ((await paymentsRes.json().catch(() => [])) as Array<Record<string, unknown>>) : [];
     const corrections = correctionsRes?.ok ? ((await correctionsRes.json().catch(() => [])) as Array<Record<string, unknown>>) : [];
     const logs = logsRes?.ok ? ((await logsRes.json().catch(() => [])) as Array<Record<string, unknown>>) : [];
+    const events = eventsRes?.ok ? ((await eventsRes.json().catch(() => [])) as Array<Record<string, unknown>>) : [];
+    const submissionsRows = submissionsRes?.ok ? ((await submissionsRes.json().catch(() => [])) as Array<Record<string, unknown>>) : [];
+    const cafeList = Array.isArray(storedCafes) && storedCafes.length > 0 ? storedCafes : buildDefaultWorkerLocations();
 
     const now = Date.now();
     const activeSubs = subs.filter(
@@ -1622,16 +1640,27 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
     const paidPayments = payments.filter((p) => p.status === 'paid');
     const totalRevenueInr = paidPayments.reduce((sum, p) => sum + Number(p.amount_inr ?? 0), 0);
 
+    const eventCounts: Record<string, number> = {};
+    const searchCounts = new Map<string, number>();
+    const cafeClickCounts = new Map<string, number>();
+    for (const ev of events) {
+      const en = String(ev.event_name || '');
+      const lbl = String(ev.label || '').trim();
+      if (en) eventCounts[en] = (eventCounts[en] ?? 0) + 1;
+      if (en === 'search_performed' && lbl) searchCounts.set(lbl, (searchCounts.get(lbl) ?? 0) + 1);
+      if (en === 'cafe_card_click' && lbl) cafeClickCounts.set(lbl, (cafeClickCounts.get(lbl) ?? 0) + 1);
+    }
+
     return bridge.jsonResponse(request, env, {
-      totalVisitors: 0,
-      totalPageViews: 0,
+      totalVisitors: eventCounts.homepage_visit ?? 0,
+      totalPageViews: events.length,
       todayVisitors: 0,
       todayPageViews: 0,
-      totalCafes: CAFES.length,
-      publishedCafes: CAFES.length,
-      inactiveCafes: 0,
-      verifiedCafes: CAFES.filter((c) => c.verified).length,
-      featuredCafes: CAFES.filter((c) => c.featured).length,
+      totalCafes: cafeList.length,
+      publishedCafes: cafeList.filter((c) => c.published !== false).length,
+      inactiveCafes: cafeList.filter((c) => c.published === false).length,
+      verifiedCafes: cafeList.filter((c) => c.verified).length,
+      featuredCafes: cafeList.filter((c) => c.featured).length,
       newCafesThisWeek: 0,
       totalMenuItems: 0,
       totalUsers: profiles.length,
@@ -1649,12 +1678,33 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
       pendingBookings: 0,
       confirmedBookings: 0,
       cancelledBookings: 0,
-      totalSubmissions: corrections.length,
-      newSubmissions: corrections.filter((c) => c.status === 'pending').length,
+      totalSubmissions: corrections.length + submissionsRows.length,
+      newSubmissions:
+        corrections.filter((c) => c.status === 'pending').length +
+        submissionsRows.filter((s) => s.status === 'new').length,
       totalSuggestions: 0,
       newSuggestions: 0,
       totalMedia: 0,
       totalAdmins: 1,
+      analyticsEvents: {
+        homepage_visit: eventCounts.homepage_visit ?? 0,
+        search_performed: eventCounts.search_performed ?? 0,
+        cafe_card_click: eventCounts.cafe_card_click ?? 0,
+        login_page_view: eventCounts.login_page_view ?? 0,
+        google_login_attempt: eventCounts.google_login_attempt ?? 0,
+        registration_success: eventCounts.registration_success ?? 0,
+        subscription_upgrade: eventCounts.subscription_upgrade ?? 0,
+        wishlist_add: eventCounts.wishlist_add ?? 0,
+        cafe_suggestion: eventCounts.cafe_suggestion ?? 0,
+        topSearches: Array.from(searchCounts.entries())
+          .map(([query, count]) => ({ query, count }))
+          .sort((a, b) => b.count - a.count)
+          .slice(0, 6),
+        topClickedCafes: Array.from(cafeClickCounts.entries())
+          .map(([name, count]) => ({ name, count }))
+          .sort((a, b) => b.count - a.count)
+          .slice(0, 6),
+      },
       dailyChart: [],
       revenueChart: [],
       recentPayments: paidPayments.slice(0, 6),
@@ -1673,7 +1723,7 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
   if (pathname === '/api/admin/settings' && request.method === 'GET') {
     const defaults = buildWorkerFallbackSettings();
     const stored = await getCmsKvValue<Partial<SiteSettings>>(env, bridge, 'site_settings', {});
-    return bridge.jsonResponse(request, env, { settings: { ...defaults, ...stored } });
+    return bridge.jsonResponse(request, env, { settings: { ...defaults, ...stored, bookings_enabled: false, notify_new_booking: false } });
   }
 
   if (pathname === '/api/admin/settings' && request.method === 'PUT') {
@@ -1683,7 +1733,7 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
     const body = (await request.json().catch(() => ({}))) as Partial<SiteSettings>;
     const defaults = buildWorkerFallbackSettings();
     const existing = await getCmsKvValue<Partial<SiteSettings>>(env, bridge, 'site_settings', {});
-    const merged: SiteSettings = { ...defaults, ...existing, ...body };
+    const merged: SiteSettings = { ...defaults, ...existing, ...body, bookings_enabled: false, notify_new_booking: false };
     const saved = await setCmsKvValue(env, bridge, 'site_settings', merged);
     if (!saved) {
       return bridge.jsonResponse(
@@ -1726,7 +1776,18 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
   }
 
   if (pathname === '/api/admin/submissions' && request.method === 'GET') {
-    return bridge.jsonResponse(request, env, { submissions: [] });
+    const res = await bridge.supabaseServiceRest(
+      env,
+      'cafe_submissions?select=*&order=created_at.desc&limit=200'
+    );
+    const rows = res?.ok ? ((await res.json().catch(() => [])) as Array<Record<string, unknown>>) : [];
+    return bridge.jsonResponse(request, env, {
+      submissions: rows.map((r) => ({
+        ...r,
+        payload_json: typeof r.payload_json === 'string' ? r.payload_json : JSON.stringify(r.payload_json ?? {}),
+        created_at: r.created_at ? new Date(String(r.created_at)).getTime() : Date.now(),
+      })),
+    });
   }
 
   if (pathname === '/api/admin/suggestions' && request.method === 'GET') {

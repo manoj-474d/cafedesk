@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   Bookmark,
-  CalendarCheck,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -238,7 +237,7 @@ export function AdminUsersTab({ csrfToken }: { csrfToken: string }) {
             )}
           </div>
           <p className="text-xs text-[#64748b] mt-0.5">
-            Track user signups, email verifications, login timestamps, bookings, subscriptions, and account status across {analytics.totalUsers} registered users.
+            Track user signups, email verifications, login timestamps, subscriptions, and account status across {analytics.totalUsers} registered users.
           </p>
         </div>
 
@@ -314,7 +313,7 @@ export function AdminUsersTab({ csrfToken }: { csrfToken: string }) {
         <div className="p-4 rounded-xl border border-[#e2e8f0] bg-white space-y-1">
           <div className="flex items-center justify-between text-[11px] font-semibold text-[#64748b]">
             <span>This Month</span>
-            <CalendarCheck className="w-3.5 h-3.5 text-[#0f172a]" />
+            <Clock className="w-3.5 h-3.5 text-[#0f172a]" />
           </div>
           <p className="font-mono-data tabular-nums text-2xl font-bold text-[#0f172a]">
             {analytics.newThisMonth}
@@ -529,7 +528,6 @@ export function AdminUsersTab({ csrfToken }: { csrfToken: string }) {
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">
                       <p className="font-semibold text-[#0f172a]">{u.subscription.plan_name}</p>
-                      <p className="text-[11px] text-[#64748b]">{u.bookings_count} bookings</p>
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">
                       <span
@@ -844,35 +842,6 @@ export function AdminUsersTab({ csrfToken }: { csrfToken: string }) {
                       </ul>
                     )}
                   </div>
-                </div>
-
-                {/* Booking History */}
-                <div className="space-y-2">
-                  <h4 className="font-semibold text-[#0f172a] inline-flex items-center gap-1.5">
-                    <CalendarCheck className="w-3.5 h-3.5 text-[#1b4d3e]" />
-                    <span>Booking History ({detailPayload.bookings?.length ?? 0})</span>
-                  </h4>
-                  {!detailPayload.bookings || detailPayload.bookings.length === 0 ? (
-                    <p className="text-[#64748b]">No workspace bookings submitted by this user.</p>
-                  ) : (
-                    <div className="divide-y divide-[#f1f5f9] border border-[#e2e8f0] rounded-lg">
-                      {detailPayload.bookings.map((b) => (
-                        <div key={b.id} className="px-3 py-2 flex items-center justify-between gap-2">
-                          <div>
-                            <span className="font-mono-data font-semibold text-[#0f172a]">
-                              {b.booking_ref}
-                            </span>
-                            <span className="text-[#475569] ml-2">
-                              {b.cafe_name} · {b.workspace_type}
-                            </span>
-                          </div>
-                          <span className="font-mono-data text-[#475569] shrink-0">
-                            {b.booking_date} · <span className="capitalize font-semibold">{b.status}</span>
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
                 </div>
 
                 {/* Subscription History */}

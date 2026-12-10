@@ -498,6 +498,51 @@ async function startServer() {
     res.json({ ok: true });
   });
 
+  app.post('/api/analytics/event', (req, res) => {
+    const ip = getClientIp(req);
+    const rl = checkRateLimit(`evt:${ip}`, 120, 60 * 1000);
+    if (!rl.allowed) {
+      res.status(429).json({ ok: false });
+      return;
+    }
+    recordRateAttempt(`evt:${ip}`, 60 * 1000);
+
+    const allowedEvents = new Set([
+      'homepage_visit',
+      'search_performed',
+      'cafe_card_click',
+      'login_page_view',
+      'google_login_attempt',
+      'registration_success',
+      'subscription_upgrade',
+      'wishlist_add',
+      'cafe_suggestion',
+    ]);
+    const eventName = cleanStr(req.body?.event, 60);
+    if (!allowedEvents.has(eventName)) {
+      res.status(400).json({ error: 'Unsupported analytics event.' });
+      return;
+    }
+
+    const db = getDb();
+    const label = cleanStr(req.body?.label, 200);
+    const pathVal = cleanStr(req.body?.path, 200);
+    const meta =
+      req.body?.meta && typeof req.body.meta === 'object'
+        ? JSON.stringify(req.body.meta).slice(0, 1200)
+        : '{}';
+    const now = Date.now();
+    try {
+      db.prepare(
+        `INSERT INTO analytics_events (event_name, label, path, meta_json, created_at)
+         VALUES (?, ?, ?, ?, ?)`
+      ).run(eventName, label, pathVal, meta, now);
+    } catch {
+      // Non-fatal
+    }
+    res.json({ ok: true });
+  });
+
   app.post('/api/submissions', (req, res) => {
     const ip = getClientIp(req);
     const rl = checkRateLimit(`submit:${ip}`, 15, 15 * 60 * 1000);
@@ -528,6 +573,14 @@ async function startServer() {
     const contactInfo = cleanStr(req.body?.contactInfo, 180);
     const plan = cleanStr(req.body?.plan, 60);
     const notes = cleanProse(req.body?.notes, 2000);
+    const websiteUrlRaw = cleanStr(req.body?.websiteUrl, 400);
+    const websiteUrl = websiteUrlRaw && isSafeHttpUrl(websiteUrlRaw) ? websiteUrlRaw : '';
+    if (websiteUrlRaw && !websiteUrl) {
+      res.status(400).json({ error: 'Website link must start with http:// or https://.' });
+      return;
+    }
+
+    const mapOrAddress = cleanStr(req.body?.mapOrAddress, 300);
 
     if (type === 'newsletter') {
       if (!contactInfo || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactInfo)) {
@@ -544,6 +597,11 @@ async function startServer() {
         res.status(400).json({ error: 'Cafe name, contact name, and phone are required.' });
         return;
       }
+    } else if (type === 'cafe_suggest') {
+      if (!cafeName || (!area && !mapOrAddress)) {
+        res.status(400).json({ error: 'Cafe name and location/area or Google Maps link are required.' });
+        return;
+      }
     } else {
       if (!cafeName || !notes) {
         res.status(400).json({ error: 'Cafe name and details are required.' });
@@ -551,10 +609,29 @@ async function startServer() {
       }
     }
 
+    const storedPhotos: string[] = [];
+    const rawPhotos = Array.isArray(req.body?.photos) ? req.body.photos.slice(0, 6) : [];
+    for (const p of rawPhotos) {
+      const s = String(p ?? '').trim();
+      if (!s) continue;
+      if (s.startsWith('data:image/')) {
+        const parsedImg = parseAndValidateImageDataUrl(s);
+        if (!parsedImg.error && parsedImg.buffer && parsedImg.ext) {
+          const filename = `suggest-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.${parsedImg.ext}`;
+          fs.writeFileSync(path.join(getUploadsDir(), filename), parsedImg.buffer);
+          storedPhotos.push(`/uploads/${filename}`);
+        }
+      } else if (isSafeHttpUrl(s) || (s.startsWith('/') && !s.startsWith('//'))) {
+        storedPhotos.push(s.slice(0, 500));
+      }
+    }
+
     const db = getDb();
     const now = Date.now();
     const payload = {
-      mapOrAddress: cleanStr(req.body?.mapOrAddress, 300),
+      mapOrAddress,
+      websiteUrl,
+      photos: storedPhotos,
       wifiAndSockets: cleanStr(req.body?.wifiAndSockets, 200),
       preferredDate: cleanStr(req.body?.preferredDate, 60),
       preferredTime: cleanStr(req.body?.preferredTime, 40),
@@ -579,166 +656,26 @@ async function startServer() {
         now
       );
 
-    recordActivity('Public Visitor', `Submitted ${type}`, cafeName || contactName || contactInfo || 'Form');
-    res.status(201).json({ ok: true, id: Number(result.lastInsertRowid) });
-  });
-
-  // Public Workspace / Seat Booking Creation
-  app.post('/api/bookings', async (req, res) => {
-    const ip = getClientIp(req);
-    const rl = checkRateLimit(`booking:${ip}`, 12, 15 * 60 * 1000);
-    if (!rl.allowed) {
-      res.status(429).json({
-        error: `Too many booking attempts. Please retry in ${rl.retryAfterSec} seconds.`,
-      });
-      return;
-    }
-
-    const settings = getSiteSettingsFromDb();
-    if (!settings.bookings_enabled) {
-      res.status(403).json({ error: 'Seat & workspace bookings are currently paused by the administrator.' });
-      return;
-    }
-
-    const db = getDb();
-    const { isAdmin, user: resolvedUser, viewer } = await getViewerContextForRequest(req, res);
-
-    const cafeId = cleanStr(req.body?.cafe_id, 100);
-    const cafeRow = cafeId
-      ? (db.prepare('SELECT id, name FROM cafes WHERE id = ? OR slug = ?').get(cafeId, cafeId) as
-          | { id: string; name: string }
-          | undefined)
-      : undefined;
-    const cafeName = cafeRow?.name || cleanStr(req.body?.cafe_name, 140);
-    const finalCafeId = cafeRow?.id || cafeId || 'custom';
-
-    // Server-side subscription enforcement for workspace booking
-    if (!isAdmin) {
-      const targetCafe = cafeRow
-        ? listLocationsFromDb(false).find((loc) => loc.id === cafeRow.id)
-        : undefined;
-      const globalAccess = normalizeAccessControlSettings(settings.access_control);
-      const bookingUnlocked = targetCafe
-        ? evaluateCafeAccess(targetCafe, viewer, settings).unlockedSections.booking
-        : globalAccess.sections.booking === 'public' ||
-          (viewer.hasActiveSubscription && Boolean(viewer.permissions.booking));
-
-      if (!bookingUnlocked) {
-        if (viewer.viewerState === 'guest') {
-          res.status(401).json({
-            error: 'Sign in and activate a subscription to book workspace seating.',
-            code: 'SUBSCRIPTION_REQUIRED',
-            requiresAuth: true,
-          });
-          return;
-        }
-        if (viewer.viewerState === 'expired') {
-          res.status(403).json({
-            error: 'Your subscription has expired. Renew your subscription to reserve workspace seats.',
-            code: 'SUBSCRIPTION_EXPIRED',
-            expired: true,
-          });
-          return;
-        }
-        if (viewer.viewerState === 'suspended') {
-          res.status(403).json({
-            error: 'Your subscription is suspended. Please contact support.',
-            code: 'SUBSCRIPTION_SUSPENDED',
-          });
-          return;
-        }
-        res.status(403).json({
-          error: 'An active subscription plan with booking access is required to reserve seats.',
-          code: 'SUBSCRIPTION_REQUIRED',
-        });
-        return;
+    if (type === 'cafe_suggest') {
+      try {
+        db.prepare(
+          `INSERT INTO analytics_events (event_name, label, path, meta_json, created_at)
+           VALUES ('cafe_suggestion', ?, '/submit-cafe', ?, ?)`
+        ).run(cafeName || area || 'Cafe suggestion', JSON.stringify({ area, hasWebsite: Boolean(websiteUrl), photos: storedPhotos.length }), now);
+      } catch {
+        // Non-fatal
       }
     }
 
-    const customerName = cleanStr(req.body?.customer_name || resolvedUser?.name, 100);
-    const customerEmail = cleanStr(req.body?.customer_email || resolvedUser?.email, 160).toLowerCase();
-    const customerPhone = cleanStr(req.body?.customer_phone, 30);
-    const workspaceType = cleanStr(req.body?.workspace_type, 60) || 'Laptop Desk';
-    const bookingDate = cleanStr(req.body?.booking_date, 20);
-    const timeSlot = cleanStr(req.body?.time_slot, 40);
-    const maxGuests = Math.max(1, Number(settings.booking_max_guests || 8));
-    const guestsCount = Math.max(1, Math.min(maxGuests, Math.round(Number(req.body?.guests_count ?? 1))));
-    const notes = cleanStr(req.body?.notes, 500);
+    recordActivity('Public Visitor', `Submitted ${type}`, cafeName || contactName || contactInfo || 'Form');
+    res.status(201).json({ ok: true, id: Number(result.lastInsertRowid), photos: storedPhotos });
+  });
 
-    if (!customerName || (!customerEmail && !customerPhone)) {
-      res.status(400).json({ error: 'Customer name and email or phone are required.' });
-      return;
-    }
-    if (customerEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) {
-      res.status(400).json({ error: 'Please enter a valid email address.' });
-      return;
-    }
-    if (!cafeName) {
-      res.status(400).json({ error: 'Please select a cafe for your booking.' });
-      return;
-    }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(bookingDate) || !timeSlot) {
-      res.status(400).json({ error: 'Booking date and time slot are required.' });
-      return;
-    }
-
-    recordRateAttempt(`booking:${ip}`, 15 * 60 * 1000);
-    const now = Date.now();
-    const bookingRef = `BK-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
-
-    const insertRes = db
-      .prepare(
-        `INSERT INTO bookings
-         (booking_ref, user_id, customer_name, customer_email, customer_phone, cafe_id, cafe_name, workspace_type, booking_date, time_slot, guests_count, amount_inr, payment_status, status, notes, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'pay_at_cafe', 'pending', ?, ?, ?)`
-      )
-      .run(
-        bookingRef,
-        resolvedUser?.id ?? null,
-        customerName,
-        customerEmail,
-        customerPhone,
-        finalCafeId,
-        cafeName,
-        workspaceType,
-        bookingDate,
-        timeSlot,
-        guestsCount,
-        notes,
-        now,
-        now
-      );
-
-    recordActivity(
-      resolvedUser ? resolvedUser.email : customerName,
-      'Created workspace booking',
-      `${cafeName} (${bookingDate} · ${timeSlot})`,
-      '',
-      bookingRef
-    );
-
-    res.status(201).json({
-      ok: true,
-      booking: {
-        id: Number(insertRes.lastInsertRowid),
-        booking_ref: bookingRef,
-        user_id: resolvedUser?.id ?? null,
-        customer_name: customerName,
-        customer_email: customerEmail,
-        customer_phone: customerPhone,
-        cafe_id: finalCafeId,
-        cafe_name: cafeName,
-        workspace_type: workspaceType,
-        booking_date: bookingDate,
-        time_slot: timeSlot,
-        guests_count: guestsCount,
-        amount_inr: 0,
-        payment_status: 'pay_at_cafe',
-        status: 'pending',
-        notes,
-        created_at: now,
-        updated_at: now,
-      },
+  // Public Workspace / Seat Bookings are disabled on CafeDesk (pure discovery platform)
+  app.post('/api/bookings', (_req, res) => {
+    res.status(403).json({
+      error: 'Table and workspace bookings are not offered on CafeDesk. Explore cafes freely and visit in person.',
+      code: 'BOOKINGS_DISABLED',
     });
   });
 
@@ -1472,6 +1409,29 @@ async function startServer() {
     const activeSubs = Number(subStats?.activePaidSubs ?? 0);
     const freeUsers = Math.max(0, totalUsers - activeSubs);
 
+    const eventCountRows = db
+      .prepare('SELECT event_name, COUNT(*) as cnt FROM analytics_events GROUP BY event_name')
+      .all() as Array<{ event_name: string; cnt: number }>;
+    const eventMap: Record<string, number> = {};
+    for (const row of eventCountRows) {
+      eventMap[String(row.event_name)] = Number(row.cnt || 0);
+    }
+    const wishlistRow = db.prepare('SELECT COUNT(*) as cnt FROM saved_cafes').get() as { cnt?: number };
+    const topSearches = db
+      .prepare(
+        `SELECT label, COUNT(*) as cnt FROM analytics_events
+         WHERE event_name = 'search_performed' AND label != ''
+         GROUP BY label ORDER BY cnt DESC LIMIT 6`
+      )
+      .all() as Array<{ label: string; cnt: number }>;
+    const topClickedCafes = db
+      .prepare(
+        `SELECT label, COUNT(*) as cnt FROM analytics_events
+         WHERE event_name = 'cafe_card_click' AND label != ''
+         GROUP BY label ORDER BY cnt DESC LIMIT 6`
+      )
+      .all() as Array<{ label: string; cnt: number }>;
+
     res.json({
       totalVisitors: Number(visitsAgg.visitors),
       totalPageViews: Number(visitsAgg.views),
@@ -1494,23 +1454,36 @@ async function startServer() {
       monthRevenueInr: Number(revAgg?.monthRev ?? 0),
       yearRevenueInr: Number(revAgg?.yearRev ?? 0),
       mrrInr,
-      totalBookings: Number(bookingAgg?.totalBookings ?? 0),
-      todayBookings: Number(bookingAgg?.todayBookings ?? 0),
-      pendingBookings: Number(bookingAgg?.pendingBookings ?? 0),
-      confirmedBookings: Number(bookingAgg?.confirmedBookings ?? 0),
-      cancelledBookings: Number(bookingAgg?.cancelledBookings ?? 0),
+      totalBookings: 0,
+      todayBookings: 0,
+      pendingBookings: 0,
+      confirmedBookings: 0,
+      cancelledBookings: 0,
       totalSubmissions: Number(enquiryStats.total),
       newSubmissions: Number(enquiryStats.pending ?? 0),
       totalSuggestions: Number(suggestionStats.total),
       newSuggestions: Number(suggestionStats.pending ?? 0),
       totalMedia: Number(mediaStats.total),
       totalAdmins: Number(adminCount.total),
+      analyticsEvents: {
+        homepage_visit: eventMap.homepage_visit ?? 0,
+        search_performed: eventMap.search_performed ?? 0,
+        cafe_card_click: eventMap.cafe_card_click ?? 0,
+        login_page_view: eventMap.login_page_view ?? 0,
+        google_login_attempt: eventMap.google_login_attempt ?? 0,
+        registration_success: eventMap.registration_success ?? 0,
+        subscription_upgrade: eventMap.subscription_upgrade ?? 0,
+        wishlist_add: Math.max(eventMap.wishlist_add ?? 0, Number(wishlistRow?.cnt ?? 0)),
+        cafe_suggestion: eventMap.cafe_suggestion ?? 0,
+        topSearches: topSearches.map((r) => ({ query: String(r.label), count: Number(r.cnt) })),
+        topClickedCafes: topClickedCafes.map((r) => ({ name: String(r.label), count: Number(r.cnt) })),
+      },
       dailyChart: dailyChart.reverse(),
       revenueChart,
       recentPayments,
       recentUsers,
       recentRenewals,
-      recentBookings,
+      recentBookings: [],
       popularWorkspaceTypes,
       popularMenuItems,
       recentActivity,
@@ -1856,6 +1829,8 @@ async function startServer() {
         avoid_if: avoidIf,
         student_discount: studentDiscount,
         verified: Boolean(body.verified),
+        wifi_verified: Boolean(body.wifi_verified),
+        sockets_verified: Boolean(body.sockets_verified),
         featured: Boolean(body.featured),
         published: body.published === undefined ? true : Boolean(body.published),
         display_order: displayOrder,
@@ -1902,11 +1877,11 @@ async function startServer() {
         rating, rating_count, min_spend, laptop_friendly, time_limit,
         modes_json, facilities_json, offers_json, subscriber_benefits_json, menu_services_json,
         best_for_json, verdict, avoid_if, student_discount,
-        verified, featured, published, display_order, last_verified_date, claims_json,
+        verified, wifi_verified, sockets_verified, featured, published, display_order, last_verified_date, claims_json,
         source_name, source_url, source_type, owner_verified, claimed_by_owner_id, data_source_notes,
         sample, access_rule, allowed_plan_ids_json, locked_sections_override_json,
         created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       c.id,
       finalSlug,
@@ -1967,6 +1942,8 @@ async function startServer() {
       c.avoid_if,
       c.student_discount,
       c.verified ? 1 : 0,
+      c.wifi_verified ? 1 : 0,
+      c.sockets_verified ? 1 : 0,
       c.featured ? 1 : 0,
       c.published ? 1 : 0,
       c.display_order,
@@ -2043,6 +2020,7 @@ async function startServer() {
         rating = ?, rating_count = ?, min_spend = ?, laptop_friendly = ?, time_limit = ?,
         modes_json = ?, facilities_json = ?, offers_json = ?, subscriber_benefits_json = ?, menu_services_json = ?,
         best_for_json = ?, verdict = ?, avoid_if = ?, student_discount = ?, verified = ?,
+        wifi_verified = ?, sockets_verified = ?,
         featured = ?, published = ?, display_order = ?, last_verified_date = ?,
         claims_json = ?, source_name = ?, source_url = ?, source_type = ?,
         owner_verified = ?, claimed_by_owner_id = ?, data_source_notes = ?, sample = ?,
@@ -2107,6 +2085,8 @@ async function startServer() {
       c.avoid_if,
       c.student_discount,
       c.verified ? 1 : 0,
+      c.wifi_verified ? 1 : 0,
+      c.sockets_verified ? 1 : 0,
       c.featured ? 1 : 0,
       c.published ? 1 : 0,
       c.display_order,
@@ -2853,8 +2833,7 @@ async function startServer() {
 
       currency_code: cleanStr(b.currency_code, 10).toUpperCase() || current.currency_code,
       currency_symbol: cleanStr(b.currency_symbol, 8) || current.currency_symbol,
-      bookings_enabled:
-        b.bookings_enabled === undefined ? current.bookings_enabled : Boolean(b.bookings_enabled),
+      bookings_enabled: false,
       booking_lead_hours:
         b.booking_lead_hours === undefined
           ? current.booking_lead_hours
@@ -2867,8 +2846,7 @@ async function startServer() {
         b.booking_policy_note === undefined
           ? current.booking_policy_note
           : cleanStr(b.booking_policy_note, 400),
-      notify_new_booking:
-        b.notify_new_booking === undefined ? current.notify_new_booking : Boolean(b.notify_new_booking),
+      notify_new_booking: false,
       notify_new_customer:
         b.notify_new_customer === undefined ? current.notify_new_customer : Boolean(b.notify_new_customer),
       notify_new_payment:
@@ -3431,11 +3409,11 @@ async function startServer() {
           rating, rating_count, min_spend, laptop_friendly, time_limit,
           modes_json, facilities_json, offers_json, subscriber_benefits_json, menu_services_json,
           best_for_json, verdict, avoid_if, student_discount,
-          verified, featured, published, display_order, last_verified_date, claims_json,
+          verified, wifi_verified, sockets_verified, featured, published, display_order, last_verified_date, claims_json,
           source_name, source_url, source_type, owner_verified, claimed_by_owner_id, data_source_notes,
           sample, access_rule, allowed_plan_ids_json, locked_sections_override_json,
           created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       for (const rawLoc of snap.locations as Array<Record<string, unknown>>) {
         const parsed = validateLocationPayload(
@@ -3504,6 +3482,8 @@ async function startServer() {
             c.avoid_if,
             c.student_discount,
             c.verified ? 1 : 0,
+            c.wifi_verified ? 1 : 0,
+            c.sockets_verified ? 1 : 0,
             c.featured ? 1 : 0,
             c.published ? 1 : 0,
             c.display_order,

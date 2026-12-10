@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
   Building2,
-  CalendarCheck,
   Clock,
   Coffee,
   Compass,
@@ -62,7 +61,6 @@ import { AdminRevenueTab } from '../components/admin/AdminRevenueTab';
 import { AdminPlansTab } from '../components/admin/AdminPlansTab';
 import { AdminAuditTab } from '../components/admin/AdminAuditTab';
 import { AdminSuggestionsTab } from '../components/admin/AdminSuggestionsTab';
-import { AdminBookingsTab } from '../components/admin/AdminBookingsTab';
 import {
   AdminModerationTab,
   type AdminContributionQueueItem,
@@ -78,7 +76,7 @@ import {
   AdminSystemControlsTab,
   type AdminSystemHealthPayload,
 } from '../components/admin/AdminSystemControlsTab';
-import type { BookingRecord, FeatureSuggestion } from '../types/subscription';
+import type { FeatureSuggestion } from '../types/subscription';
 
 type TabKey =
   | 'overview'
@@ -86,7 +84,6 @@ type TabKey =
   | 'discovery'
   | 'menu'
   | 'media'
-  | 'bookings'
   | 'subscriptions'
   | 'users'
   | 'revenue'
@@ -129,7 +126,6 @@ const NAV_GROUPS: NavGroup[] = [
   {
     heading: 'Members & Revenue',
     items: [
-      { key: 'bookings', label: 'Bookings & Seats', icon: CalendarCheck },
       { key: 'subscriptions', label: 'Subscriptions', icon: Crown },
       { key: 'users', label: 'Users & Customers', icon: Users },
       { key: 'revenue', label: 'Payments & Revenue', icon: CreditCard },
@@ -139,7 +135,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     heading: 'Website Content',
     items: [
-      { key: 'homepage', label: 'Homepage & Spotlight', icon: LayoutTemplate },
+      { key: 'homepage', label: 'Homepage & Hero', icon: LayoutTemplate },
       { key: 'content', label: 'Content & Pricing Copy', icon: FileText },
       { key: 'navigation', label: 'Navigation & Footer', icon: Compass },
       { key: 'seo', label: 'SEO & Indexing', icon: Globe },
@@ -184,7 +180,6 @@ export function AdminDashboardPage() {
   const [media, setMedia] = useState<MediaAsset[]>([]);
   const [submissions, setSubmissions] = useState<SubmissionRecord[]>([]);
   const [suggestions, setSuggestions] = useState<FeatureSuggestion[]>([]);
-  const [bookings, setBookings] = useState<BookingRecord[]>([]);
   const [teamUsers, setTeamUsers] = useState<AdminUserRecord[]>([]);
   const [corrections, setCorrections] = useState<CommunityCorrectionRecord[]>([]);
   const [ecosystemReviews, setEcosystemReviews] = useState<AdminReviewQueueItem[]>([]);
@@ -273,14 +268,6 @@ export function AdminDashboardPage() {
     }
   }, [handleAuthStatusCheck]);
 
-  const loadBookings = useCallback(async () => {
-    const res = await fetch(resolveApiUrl('/api/admin/bookings'), { credentials: 'include' });
-    if (handleAuthStatusCheck(res)) {
-      const data = (await res.json()) as { bookings?: BookingRecord[] };
-      if (Array.isArray(data.bookings)) setBookings(data.bookings);
-    }
-  }, [handleAuthStatusCheck]);
-
   const loadUsers = useCallback(
     async (role: AdminIdentity['role']) => {
       if (role !== 'super_admin' && role !== 'admin') return;
@@ -332,7 +319,6 @@ export function AdminDashboardPage() {
         loadMedia(),
         loadSubmissions(),
         loadSuggestions(),
-        loadBookings(),
         loadCorrections(),
         loadEcosystem(),
         loadUsers(role),
@@ -347,7 +333,6 @@ export function AdminDashboardPage() {
       loadMedia,
       loadSubmissions,
       loadSuggestions,
-      loadBookings,
       loadCorrections,
       loadEcosystem,
       loadUsers,
@@ -426,7 +411,6 @@ export function AdminDashboardPage() {
 
   const unreadEnquiries = submissions.filter((s) => s.status === 'new').length;
   const newSuggestions = suggestions.filter((s) => s.status === 'new').length;
-  const pendingBookings = bookings.filter((b) => b.status === 'pending').length;
   const pendingCorrections = corrections.filter((c) => c.status === 'pending').length;
   const pendingModeration =
     ecosystemReviews.filter((r) => r.moderation_status === 'pending').length +
@@ -476,9 +460,7 @@ export function AdminDashboardPage() {
         {NAV_GROUPS.flatMap((g) => g.items).map(({ key, label, icon: Icon }) => {
           const active = activeTab === key;
           const badge =
-            key === 'bookings'
-              ? pendingBookings
-              : key === 'discovery'
+            key === 'discovery'
               ? pendingCorrections
               : key === 'moderation'
               ? pendingModeration
@@ -567,11 +549,6 @@ export function AdminDashboardPage() {
                         <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
                         <span>{label}</span>
                       </span>
-                      {key === 'bookings' && pendingBookings > 0 && (
-                        <span className="px-1.5 py-0.5 rounded bg-white text-[#1c1613] text-[10px] font-bold font-mono-data">
-                          {pendingBookings}
-                        </span>
-                      )}
                       {key === 'discovery' && pendingCorrections > 0 && (
                         <span className="px-1.5 py-0.5 rounded bg-white text-[#1c1613] text-[10px] font-bold font-mono-data">
                           {pendingCorrections}
@@ -679,17 +656,6 @@ export function AdminDashboardPage() {
           />
         )}
 
-        {activeTab === 'bookings' && (
-          <AdminBookingsTab
-            bookings={bookings}
-            locations={locations}
-            csrfToken={admin.csrfToken}
-            onRefreshBookings={async () => {
-              await Promise.all([loadBookings(), loadOverview()]);
-            }}
-          />
-        )}
-
         {activeTab === 'subscriptions' && (
           <AdminSubscriptionsTab csrfToken={admin.csrfToken} />
         )}
@@ -704,7 +670,6 @@ export function AdminDashboardPage() {
           <AdminHomepageTab
             key={`hp-${settingsRevision}`}
             settings={cmsSettings}
-            locations={locations}
             media={media}
             csrfToken={admin.csrfToken}
             onMediaUploaded={(item) => setMedia((prev) => [item, ...prev])}

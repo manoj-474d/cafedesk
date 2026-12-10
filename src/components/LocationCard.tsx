@@ -5,11 +5,9 @@ import {
   Bookmark,
   Check,
   CheckCircle2,
-  Clock,
   GitCompareArrows,
   Globe,
   Heart,
-  Images,
   Instagram,
   Laptop,
   Lock,
@@ -27,23 +25,22 @@ import { locationToLibrarySnapshot, useAuth } from '../context/AuthContext';
 import { useCms } from '../context/CmsContext';
 import { useDiscovery } from '../context/DiscoveryContext';
 import type { LocationItem } from '../types/cms';
+import { trackPlatformEvent } from '../utils/analytics';
 import {
   buildGoogleMapsDirectionsUrl,
   formatDistanceKm,
   getCafeDetailRoute,
   getCafeOpenStatus,
   getCafeSourceMeta,
+  getPublicBudgetLabel,
   getStartingPriceLabel,
   getWorkspaceTypesForCafe,
+  isRecentlyUpdatedCafe,
   safeExternalHttpUrl,
   savePendingAuthNext,
   stripInlineRupeePrice,
 } from '../utils/cafeHelpers';
 import { isFamilyFriendlyCafe, isOutdoorFriendly } from '../utils/cafeRecommendations';
-import {
-  computeInformationConfidenceScore,
-  computeWorkReadyScore,
-} from '../utils/cafeScoring';
 import { getCafeLowestVerifiedMenuPrice, type ParsedMenuEntry } from '../utils/smartFoodSearch';
 import { ResilientPhoto } from './ResilientPhoto';
 
@@ -62,7 +59,7 @@ export function LocationCard({
 }: LocationCardProps) {
   const navigate = useNavigate();
   const { getEffectiveLocation } = useDiscovery();
-  const { settings, isFeatureEnabled } = useCms();
+  const { isFeatureEnabled } = useCms();
   const {
     authenticated,
     isSubscribed,
@@ -79,12 +76,6 @@ export function LocationCard({
 
   const loc = location.distanceKm !== undefined ? location : getEffectiveLocation(location);
   const showQualityScores = isFeatureEnabled('quality_scores');
-  const workReadyResult = showQualityScores
-    ? computeWorkReadyScore(loc, settings.scoring_config)
-    : null;
-  const confidenceResult = showQualityScores
-    ? computeInformationConfidenceScore(loc, settings.scoring_config)
-    : null;
   const familyFriendly = isFamilyFriendlyCafe(loc);
 
   const unlocked = loc.access?.unlockedSections;
@@ -93,13 +84,14 @@ export function LocationCard({
   const workspaceUnlocked = unlocked ? unlocked.workspace_details : isSubscribed;
   const menuPricingUnlocked = unlocked ? unlocked.menu_pricing : hasPermission('menu_pricing');
   const amenitiesUnlocked = unlocked ? unlocked.amenities : isSubscribed;
-  const compareAllowed = hasPermission('compare');
 
   const cafePath = getCafeDetailRoute(loc.slug || loc.id, true);
   const detailRoute = getCafeDetailRoute(loc.slug || loc.id, authenticated);
   const directionsUrl = buildGoogleMapsDirectionsUrl(loc);
   const sourceMeta = getCafeSourceMeta(loc);
-  const startingPrice = menuPricingUnlocked ? getStartingPriceLabel(loc) : 'Plus ₹79';
+  const startingPrice = menuPricingUnlocked
+    ? getStartingPriceLabel(loc)
+    : getPublicBudgetLabel(loc);
   const lowestMenuPrice = getCafeLowestVerifiedMenuPrice(loc);
   const workspaceTypes = getWorkspaceTypesForCafe(loc);
   const openStatus = getCafeOpenStatus(loc.timings);
@@ -114,7 +106,12 @@ export function LocationCard({
   const inCompare = compareList.some((c) => c.id === loc.id);
   const snapshot = locationToLibrarySnapshot(loc);
 
+  const wifiVerified = Boolean(loc.wifi_verified);
+  const socketVerified = Boolean(loc.sockets_verified);
+  const recentlyUpdated = isRecentlyUpdatedCafe(loc);
+
   const handleOpenCafe = () => {
+    trackPlatformEvent('cafe_card_click', loc.name, cafePath);
     if (!authenticated) {
       savePendingAuthNext(cafePath);
     }
@@ -138,23 +135,22 @@ export function LocationCard({
 
   const socketsDisplay =
     socketsUnlocked && loc.sockets_count !== null
-      ? `${loc.sockets_count} Charging Sockets`
+      ? `${loc.sockets_count} Sockets`
       : loc.charging_sockets === 'yes' || loc.sockets_claimed
       ? 'Charging Sockets'
       : loc.charging_sockets === 'no'
       ? 'No Sockets'
       : 'Sockets: Not verified';
 
-  const noiseDisplay = noiseSummary ?? 'Not verified';
+  const noiseDisplay = noiseSummary ?? 'Noise: Not verified';
 
-  const costDisplay =
-    lowestMenuPrice !== null && loc.avg_cost_per_person !== null
+  const costDisplay = menuPricingUnlocked
+    ? lowestMenuPrice !== null && loc.avg_cost_per_person !== null
       ? `From ₹${lowestMenuPrice} · Avg ₹${loc.avg_cost_per_person}`
       : lowestMenuPrice !== null
       ? `From ₹${lowestMenuPrice}`
-      : loc.avg_cost_per_person !== null
-      ? `Avg ₹${loc.avg_cost_per_person}`
-      : 'Price not available';
+      : getPublicBudgetLabel(loc)
+    : getPublicBudgetLabel(loc);
 
   const promptSubscription = (featureName: string, description: string) => {
     openUpgradeModal({
@@ -199,16 +195,23 @@ export function LocationCard({
       .filter(Boolean),
   ];
 
+  const verificationLabels = [
+    wifiVerified ? 'Wi-Fi Verified' : '',
+    socketVerified ? 'Socket Verified' : '',
+    recentlyUpdated ? 'Recently Updated' : '',
+  ].filter(Boolean);
+
   return (
     <article
       onClick={handleCardClick}
-      className="group cursor-pointer bg-white rounded-2xl border border-[#e6ddd0] hover:border-[#b45309]/40 shadow-xs hover:shadow-md transition-all overflow-hidden flex flex-col"
+      className="group card-lift cursor-pointer bg-white rounded-2xl border border-[#e6ddd0] hover:border-[#b45309]/45 shadow-xs overflow-hidden flex flex-col"
     >
       {/* Header Photo */}
       <div className="relative">
         <Link
           to={detailRoute}
           onClick={() => {
+            trackPlatformEvent('cafe_card_click', loc.name, cafePath);
             if (!authenticated) savePendingAuthNext(cafePath);
           }}
           className="block relative aspect-[16/10] overflow-hidden bg-[#f3ede3]"
@@ -217,18 +220,16 @@ export function LocationCard({
             <ResilientPhoto
               key={approvedPhoto}
               src={approvedPhoto}
-              alt={`${loc.name} cafe in ${loc.area}, ${loc.city || 'Bengaluru'} – coffee and seating`}
+              alt={`${loc.name} cafe in ${loc.area}, ${loc.city || 'Bengaluru'}`}
               width={800}
               height={500}
               className="w-full h-full"
               imgClassName="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
             />
           ) : (
-            <div className="w-full h-full bg-[#f3ede3] p-4 flex flex-col justify-between">
-              <div className="flex items-center justify-between text-xs gap-2">
-                <span className="font-mono-data uppercase tracking-wider font-medium text-[#5c4e45]">
-                  {loc.city}
-                </span>
+            <div className="w-full h-full bg-[#f3ede3] p-5 flex flex-col justify-between">
+              <div className="flex items-center justify-between text-xs gap-2 text-[#5c4e45]">
+                <span className="font-mono-data font-medium">{loc.city || 'Bengaluru'}</span>
                 <span className="inline-flex items-center gap-1 font-medium text-[#1c1613]">
                   <MapPin className="w-3.5 h-3.5 text-[#b45309]" aria-hidden="true" />
                   {loc.area}
@@ -238,38 +239,21 @@ export function LocationCard({
                 <p className="font-serif-display text-lg font-bold text-[#1c1613] line-clamp-1">
                   {loc.name}
                 </p>
-                <p className="text-xs text-[#5c4e45] mt-0.5">Official cafe snapshot</p>
+                <p className="text-xs text-[#5c4e45] mt-0.5">{loc.category || 'Bengaluru Cafe'}</p>
               </div>
             </div>
           )}
 
-          {/* Subtle Top-Left Badges */}
-          <div className="absolute top-3 left-3 right-14 flex flex-wrap items-center gap-1.5 pointer-events-none">
-            {wifiUnlocked && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/95 backdrop-blur-xs text-[#1c1613] border border-[#e6ddd0] font-mono-data text-[11px] font-semibold shadow-xs">
-                <Wifi className="w-3 h-3 text-[#1b4d3e]" aria-hidden="true" />
-                <span>{wifiDisplay}</span>
-              </span>
-            )}
-            {menuPricingUnlocked && startingPrice && startingPrice !== 'Price not available' && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/95 backdrop-blur-xs text-[#1c1613] border border-[#e6ddd0] font-mono-data text-[11px] font-semibold shadow-xs">
-                <span>{startingPrice}</span>
-              </span>
-            )}
-          </div>
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/35 to-transparent" />
 
-          {/* Photo Counter */}
           {loc.photos.length > 1 && (
-            <div className="absolute bottom-3 left-3 pointer-events-none">
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#1c1613]/80 text-white font-mono-data text-[11px] font-medium">
-                <Images className="w-3 h-3 text-[#f59e0b]" aria-hidden="true" />
-                <span>{loc.photos.length}</span>
-              </span>
-            </div>
+            <span className="pointer-events-none absolute bottom-3 left-3 text-[11px] font-mono-data font-medium text-white/95">
+              {loc.photos.length} photos
+            </span>
           )}
         </Link>
 
-        {/* Top-Right Floating Heart Button */}
+        {/* Single Top-Right Favourite Heart Button */}
         <button
           type="button"
           onClick={() => void handleSaveToggle(true)}
@@ -286,14 +270,14 @@ export function LocationCard({
 
       {/* Card Body */}
       <div className="p-4 sm:p-5 flex-1 flex flex-col">
-        {/* Locality & Distance */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5c4e45] mb-1.5">
+        {/* Quiet 1-line location & distance kicker */}
+        <div className="flex items-center justify-between gap-2 text-xs text-[#5c4e45] mb-1">
           <span className="truncate font-medium">
-            {loc.area} · {loc.city}
+            {loc.area} · {loc.city || 'Bengaluru'}
           </span>
           {distText && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#ecfdf5] text-[#1b4d3e] font-mono-data text-[11px] font-semibold">
-              <Navigation className="w-2.5 h-2.5" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1 text-[#1b4d3e] font-mono-data tabular-nums font-semibold shrink-0">
+              <Navigation className="w-3 h-3" aria-hidden="true" />
               {distText}
             </span>
           )}
@@ -303,6 +287,7 @@ export function LocationCard({
           <Link
             to={detailRoute}
             onClick={() => {
+              trackPlatformEvent('cafe_card_click', loc.name, cafePath);
               if (!authenticated) savePendingAuthNext(cafePath);
             }}
             className="hover:text-[#b45309] transition-colors"
@@ -311,82 +296,66 @@ export function LocationCard({
           </Link>
         </h3>
 
-        <p className="text-xs text-[#5c4e45] truncate mb-2.5">
-          {loc.address || `${loc.area}, ${loc.city}`}
+        <p className="text-xs text-[#5c4e45] truncate mb-2">
+          {loc.address || `${loc.area}, ${loc.city || 'Bengaluru'}`}
         </p>
 
-        {/* Source, Category, Rating & Featured */}
-        <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#5c4e45] mb-3">
-          {loc.rating !== null ? (
-            <span className="inline-flex items-center gap-1 font-semibold text-[#1c1613]">
-              <Star className="w-3.5 h-3.5 text-[#d97706] fill-[#d97706]" aria-hidden="true" />
-              <span className="font-mono-data">{loc.rating.toFixed(1)}</span>
-              {loc.rating_count !== null && (
-                <span className="text-[#5c4e45] font-normal font-mono-data">
-                  ({loc.rating_count})
-                </span>
-              )}
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1">
-              <Star className="w-3.5 h-3.5 opacity-40" aria-hidden="true" />
-              <span>Unrated</span>
-            </span>
+        {/* Clean Unboxed Metadata Row (Zero Pill Sandwich) */}
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#5c4e45] mb-2">
+          {loc.rating !== null && (
+            <>
+              <span className="inline-flex items-center gap-1 font-semibold text-[#1c1613]">
+                <Star className="w-3.5 h-3.5 text-[#d97706] fill-[#d97706]" aria-hidden="true" />
+                <span className="font-mono-data tabular-nums">{loc.rating.toFixed(1)}</span>
+                {loc.rating_count !== null && (
+                  <span className="text-[#5c4e45] font-normal font-mono-data tabular-nums">
+                    ({loc.rating_count})
+                  </span>
+                )}
+              </span>
+              <span aria-hidden="true">·</span>
+            </>
           )}
-
           <span
             title={sourceMeta.description}
-            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${sourceMeta.badgeClass}`}
+            className={`font-medium ${
+              sourceMeta.type === 'cafedesk_verified' ? 'text-[#1b4d3e]' : 'text-[#5c4e45]'
+            }`}
           >
-            {sourceMeta.type === 'cafedesk_verified' ? (
-              <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
-            ) : (
-              <Clock className="w-3 h-3" aria-hidden="true" />
-            )}
-            <span>{sourceMeta.label}</span>
+            {sourceMeta.label}
           </span>
-
           {loc.category && (
-            <span className="px-2 py-0.5 rounded-full bg-[#faf7f2] border border-[#e6ddd0] text-[10px] font-medium text-[#5c4e45]">
-              {loc.category}
-            </span>
+            <>
+              <span aria-hidden="true">·</span>
+              <span>{loc.category}</span>
+            </>
           )}
-
           {loc.featured && (
-            <span className="px-2 py-0.5 rounded-full bg-[#fef3c7] text-[#92400e] text-[10px] font-semibold">
-              Featured
-            </span>
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="text-[#b45309] font-semibold">Featured</span>
+            </>
           )}
           {familyFriendly && loc.family_friendly === 'yes' && (
-            <span className="text-[11px] font-medium text-[#1b4d3e]">· Family-friendly</span>
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="text-[#1b4d3e]">Family-friendly</span>
+            </>
           )}
         </div>
 
-        {showQualityScores && confidenceResult && (
-          <div className="mb-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-[#5c4e45] font-mono-data tabular-nums">
-            <span className="font-semibold text-[#1c1613]">
-              Work-Ready:{' '}
-              {workReadyResult && !workReadyResult.insufficientData && workReadyResult.score !== null ? (
-                <span className="text-[#1b4d3e]">{workReadyResult.score}/100</span>
-              ) : (
-                <span className="text-[#5c4e45] font-normal font-sans">Not verified</span>
-              )}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span className="font-semibold text-[#1c1613]">
-              Confidence:{' '}
-              <span
-                className={
-                  confidenceResult.tier === 'High'
-                    ? 'text-[#1b4d3e]'
-                    : confidenceResult.tier === 'Moderate'
-                    ? 'text-[#b45309]'
-                    : 'text-[#5c4e45]'
-                }
-              >
-                {confidenceResult.score}/100 ({confidenceResult.tier})
-              </span>
-            </span>
+        {/* Genuine Verification Badges (only when verified in backend/CMS) */}
+        {verificationLabels.length > 0 && (
+          <div className="mb-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] font-semibold text-[#1b4d3e]">
+            {verificationLabels.map((label, idx) => (
+              <React.Fragment key={label}>
+                {idx > 0 && <span className="text-[#a89a8e]" aria-hidden="true">·</span>}
+                <span className="inline-flex items-center gap-1">
+                  <CheckCircle2 className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  <span>{label}</span>
+                </span>
+              </React.Fragment>
+            ))}
           </div>
         )}
 
@@ -396,7 +365,7 @@ export function LocationCard({
 
         {typeof matchScore === 'number' && (
           <p className="mb-2.5 text-xs text-[#1b4d3e] font-semibold">
-            <span className="font-mono-data">{matchScore}% match</span>
+            <span className="font-mono-data tabular-nums">{matchScore}% match</span>
             {matchReasons && matchReasons.length > 0 && (
               <span className="text-[#5c4e45] font-normal">
                 {' · '}
@@ -409,7 +378,7 @@ export function LocationCard({
         {matchedMenuItems && matchedMenuItems.length > 0 && (
           <div className="mb-3 px-3 py-2 rounded-xl bg-[#faf7f2] border border-[#e6ddd0] text-xs text-[#1c1613] leading-snug flex flex-wrap items-center justify-between gap-1.5">
             <div>
-              <span className="font-semibold text-[#b45309]">Popular items: </span>
+              <span className="font-semibold text-[#b45309]">Menu items: </span>
               {matchedMenuItems.slice(0, 3).map((item, idx) => (
                 <React.Fragment key={`${item.name}-${idx}`}>
                   {idx > 0 && <span className="text-[#8c7a6b]"> · </span>}
@@ -417,7 +386,7 @@ export function LocationCard({
                   {menuPricingUnlocked && (
                     <>
                       {' '}
-                      <span className="font-mono-data text-[#1b4d3e] font-semibold">
+                      <span className="font-mono-data tabular-nums text-[#1b4d3e] font-semibold">
                         ({item.priceInr !== null ? `₹${item.priceInr}` : 'Price not available'})
                       </span>
                     </>
@@ -430,14 +399,14 @@ export function LocationCard({
                 type="button"
                 onClick={() =>
                   promptSubscription(
-                    'Menu & Item Prices',
-                    'Unlock verified INR prices for specific menu items like Cafe Latte, Cappuccino, Tea, and Snacks starting with Cafe Desk Plus (₹79/month).'
+                    'Unlock More Cafe Details',
+                    'Find the perfect workspace with CafeDesk Premium. Unlock verified menu prices, Wi-Fi speeds, and charging socket details from ₹79/month.'
                   )
                 }
                 className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#b45309] hover:underline shrink-0"
               >
                 <Lock className="w-3 h-3" aria-hidden="true" />
-                <span>Price · Plus ₹79</span>
+                <span>Item prices</span>
               </button>
             )}
           </div>
@@ -449,7 +418,7 @@ export function LocationCard({
           </p>
         )}
 
-        {/* Basic Facilities & Gated Specs */}
+        {/* Essential Facilities Grid */}
         <dl className="grid grid-cols-2 gap-y-2 gap-x-3 pt-3 border-t border-[#e6ddd0] text-xs mt-auto">
           <div className="flex items-center gap-1.5 min-w-0">
             <Wifi
@@ -475,50 +444,35 @@ export function LocationCard({
 
           <div className="flex items-center gap-1.5 min-w-0">
             {loc.laptop_friendly ? (
-              <Laptop className="w-3.5 h-3.5 text-[#5c4e45] shrink-0" aria-hidden="true" />
+              <Laptop className="w-3.5 h-3.5 text-[#1b4d3e] shrink-0" aria-hidden="true" />
             ) : (
               <Volume2 className="w-3.5 h-3.5 text-[#5c4e45] shrink-0" aria-hidden="true" />
             )}
-            {workspaceUnlocked ? (
+            {workspaceUnlocked || loc.laptop_friendly ? (
               <dd className="font-medium text-[#1c1613] truncate">
-                {noiseDisplay}
-                {loc.laptop_friendly ? ' · Laptop' : ''}
+                {loc.laptop_friendly ? 'Laptop-friendly' : noiseDisplay}
               </dd>
             ) : (
               <button
                 type="button"
                 onClick={() =>
                   promptSubscription(
-                    'Workspace & Acoustic Details',
-                    'Unlock noise ratings, seating details, and laptop work suitability with a Cafe Desk subscription.'
+                    'Unlock More Cafe Details',
+                    'Find the perfect workspace with CafeDesk Premium. Unlock acoustic ratings and workspace seating details.'
                   )
                 }
                 className="inline-flex items-center gap-1 text-[#b45309] font-medium hover:underline truncate text-left"
               >
                 <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
-                <span className="truncate">Noise · Plus</span>
+                <span className="truncate">Noise details</span>
               </button>
             )}
           </div>
 
           <div className="flex items-center gap-1.5 min-w-0">
-            {menuPricingUnlocked ? (
-              <dd className="font-mono-data font-medium text-[#1c1613] truncate">{costDisplay}</dd>
-            ) : (
-              <button
-                type="button"
-                onClick={() =>
-                  promptSubscription(
-                    'Menu & Item Prices',
-                    'Unlock verified INR prices for coffee, tea, snacks, and menu items starting with Cafe Desk Plus (₹79/month).'
-                  )
-                }
-                className="inline-flex items-center gap-1 text-[#b45309] font-medium hover:underline truncate text-left"
-              >
-                <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
-                <span className="truncate">{isExpired ? 'Expired' : 'Prices · Plus ₹79'}</span>
-              </button>
-            )}
+            <dd className="font-mono-data tabular-nums font-medium text-[#1c1613] truncate">
+              {showQualityScores ? startingPrice || costDisplay : costDisplay}
+            </dd>
           </div>
         </dl>
 
@@ -561,11 +515,7 @@ export function LocationCard({
                 : 'bg-[#faf7f2] border-[#e6ddd0] text-[#5c4e45] hover:text-[#1c1613]'
             }`}
           >
-            {!compareAllowed ? (
-              <Lock className="w-3.5 h-3.5 text-[#b45309]" aria-hidden="true" />
-            ) : (
-              <GitCompareArrows className="w-3.5 h-3.5" aria-hidden="true" />
-            )}
+            <GitCompareArrows className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{inCompare ? 'Comparing' : 'Compare'}</span>
           </button>
         </div>
@@ -590,7 +540,7 @@ export function LocationCard({
                 className="inline-flex items-center gap-1 hover:text-[#1c1613]"
               >
                 <Globe className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Web</span>
+                <span>Website</span>
               </a>
             )}
             {amenitiesUnlocked && safeExternalHttpUrl(loc.menu_url) && loc.menu_url !== loc.website_url && (
@@ -614,12 +564,6 @@ export function LocationCard({
               >
                 <Instagram className="w-3.5 h-3.5" aria-hidden="true" />
               </a>
-            )}
-            {!amenitiesUnlocked && (
-              <span className="text-[#5c4e45] inline-flex items-center gap-1">
-                <Lock className="w-3 h-3 text-[#b45309]" aria-hidden="true" />
-                <span>Specs locked</span>
-              </span>
             )}
           </div>
 
@@ -646,6 +590,7 @@ export function LocationCard({
             <Link
               to={detailRoute}
               onClick={() => {
+                trackPlatformEvent('cafe_card_click', loc.name, cafePath);
                 if (!authenticated) savePendingAuthNext(cafePath);
               }}
               className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 rounded-xl bg-[#1c1613] hover:bg-[#b45309] text-white text-xs font-semibold transition-colors"

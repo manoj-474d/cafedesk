@@ -25,7 +25,6 @@ const PERMISSION_FIELDS: Array<{ key: PlanPermissionKey; label: string }> = [
   { key: 'menu_pricing', label: 'Menu Prices' },
   { key: 'amenities', label: 'Amenities & Best For' },
   { key: 'subscriber_benefits', label: 'Subscriber Perks' },
-  { key: 'booking', label: 'Seat Booking' },
   { key: 'collections', label: 'Custom Collections' },
   { key: 'compare', label: 'Compare Cafes' },
 ];
@@ -38,7 +37,7 @@ const DEFAULT_PAID_PERMS: PlanPermissions = {
   menu_pricing: true,
   amenities: true,
   subscriber_benefits: true,
-  booking: true,
+  booking: false,
   collections: true,
   compare: true,
 };
@@ -67,7 +66,7 @@ const PLAN_PRESETS = [
     usage_limits: 'Up to 10 cafe comparisons/day',
     tagline: 'Instant 1-day pass for full Wi-Fi speeds, menu prices & deals.',
     features:
-      'Full food & beverage menus & INR prices\nVerified Wi-Fi speeds & socket audits\nCompare up to 4 cafes side-by-side\nValid for 24 hours',
+      'Full food & beverage menus & INR prices\nVerified Wi-Fi speeds & socket audits\nCompare multiple cafes side-by-side\nValid for 24 hours',
   },
   {
     label: 'Weekly Pass (₹149 / 7d)',
@@ -79,7 +78,7 @@ const PLAN_PRESETS = [
     usage_limits: 'Unlimited comparisons & saved lists',
     tagline: 'Ideal for a workation week across Bengaluru coffee neighbourhoods.',
     features:
-      'Full food & beverage menus & INR prices\nVerified Wi-Fi speeds & quiet study filters\nCompare up to 4 cafes side-by-side\nExclusive partner cafe discounts',
+      'Full food & beverage menus & INR prices\nVerified Wi-Fi speeds & quiet study filters\nCompare multiple cafes side-by-side\nExclusive partner cafe discounts',
   },
   {
     label: 'Student Plan (₹49 / 30d)',
@@ -100,10 +99,10 @@ const PLAN_PRESETS = [
     interval_days: 30,
     badge_text: 'Pro Monthly',
     promo_note: 'Full feature access',
-    usage_limits: 'Unlimited collections, alerts & bookings',
+    usage_limits: 'Unlimited collections & smart alerts',
     tagline: 'Complete discovery suite for daily remote workers & founders.',
     features:
-      'Everything in Free Explorer\nFull food & beverage prices + avg spend\nVerified Wi-Fi Mbps speeds & meeting booths\nUnlimited collections & priority seat requests',
+      'Everything in Free Explorer\nFull food & beverage prices + avg spend\nVerified Wi-Fi Mbps speeds & meeting booths\nUnlimited collections & saved study lists',
   },
   {
     label: 'Annual Saver (₹499 / 365d)',

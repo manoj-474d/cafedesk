@@ -92,11 +92,6 @@ const FEATURE_FLAG_META: Array<{ key: keyof FeatureFlags; label: string; desc: s
     desc: 'Displays clearly disclosed Sponsored cafe highlights on homepage.',
   },
   {
-    key: 'bookings',
-    label: 'Workspace Seat Bookings',
-    desc: 'Enables subscriber seat reservation requests on supported cafes.',
-  },
-  {
     key: 'live_google_places',
     label: 'Live Google Places Discovery',
     desc: 'Queries live Google Maps Places API when browsing or searching areas.',

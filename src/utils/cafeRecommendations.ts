@@ -12,7 +12,12 @@ export type FinderPurpose =
 
 export type FinderAtmosphere = 'any' | 'quiet' | 'lively';
 
-export type FinderBudgetFilter = 'any' | 'under-200' | '200-350' | '350-plus';
+export type FinderBudgetFilter =
+  | 'any'
+  | 'under-100'
+  | 'under-200'
+  | 'under-300'
+  | 'under-500';
 
 export interface FinderPreferences {
   purpose: FinderPurpose;
@@ -167,7 +172,7 @@ export const CURATED_COLLECTIONS: CuratedCollectionDef[] = [
     title: 'Deep Work & Wall Sockets',
     subtitle: 'Quiet corners, reachable charging points, and laptop-friendly desks.',
     areaLabel: 'Bengaluru Workspaces',
-    to: '/locations?workFriendly=1&sockets=1',
+    to: '/discover?workFriendly=1&sockets=1',
     accent: 'forest',
     match: (loc) =>
       loc.laptop_friendly &&
@@ -178,7 +183,7 @@ export const CURATED_COLLECTIONS: CuratedCollectionDef[] = [
     title: 'Budget Chai & Bakery Spots',
     subtitle: 'Affordable ₹50–₹200 filter coffee, chai, puffs, and neighbourhood bakeries.',
     areaLabel: 'Student Friendly',
-    to: '/locations?mode=budget',
+    to: '/discover?budget=under-200',
     accent: 'amber',
     match: (loc) =>
       loc.modes.includes('budget') ||
@@ -189,7 +194,7 @@ export const CURATED_COLLECTIONS: CuratedCollectionDef[] = [
     title: 'Quiet Study Sanctuaries',
     subtitle: 'Low-noise seating designed for focused reading and exam prep.',
     areaLabel: 'Calm Acoustics',
-    to: '/locations?quiet=1',
+    to: '/discover?quiet=1',
     accent: 'espresso',
     match: (loc) =>
       loc.suitable_for_studying === 'yes' ||
@@ -201,7 +206,7 @@ export const CURATED_COLLECTIONS: CuratedCollectionDef[] = [
     title: 'Indiranagar & Koramangala Trail',
     subtitle: 'Specialty pour-overs, all-day sourdough, and startup meetups.',
     areaLabel: 'East & South Hubs',
-    to: '/locations?area=Indiranagar',
+    to: '/discover?area=Indiranagar',
     accent: 'amber',
     match: (loc) => /indiranagar|koramangala/i.test(`${loc.area} ${loc.address}`),
   },
@@ -210,7 +215,7 @@ export const CURATED_COLLECTIONS: CuratedCollectionDef[] = [
     title: 'Garden Corners & Catchups',
     subtitle: 'Warm lighting, conversations, pastries, and outdoor breezes.',
     areaLabel: 'Social & Dates',
-    to: '/locations?collection=dates',
+    to: '/discover?collection=dates',
     accent: 'forest',
     match: (loc) => isOutdoorFriendly(loc) || isGoodForDates(loc),
   },
@@ -375,16 +380,20 @@ export function scoreCafeMatch(
   // Budget matching
   if (prefs.budget !== 'any' && loc.avg_cost_per_person !== null) {
     const avg = loc.avg_cost_per_person;
-    if (prefs.budget === 'under-200' && avg <= 200) {
+    if (prefs.budget === 'under-100' && avg <= 100) {
+      score += 16;
+      reasons.push(`Under ₹100 (~₹${avg} avg)`);
+    } else if (prefs.budget === 'under-200' && avg <= 200) {
       score += 14;
-      if (hasPaidAccess) reasons.push(`Budget ~₹${avg}/person`);
-    } else if (prefs.budget === '200-350' && avg > 150 && avg <= 380) {
+      reasons.push(`Under ₹200 (~₹${avg} avg)`);
+    } else if (prefs.budget === 'under-300' && avg <= 300) {
       score += 14;
-      if (hasPaidAccess) reasons.push(`Moderate ~₹${avg}/person`);
-    } else if (prefs.budget === '350-plus' && avg >= 320) {
+      reasons.push(`Under ₹300 (~₹${avg} avg)`);
+    } else if (prefs.budget === 'under-500' && avg <= 500) {
       score += 12;
+      reasons.push(`Under ₹500 (~₹${avg} avg)`);
     } else {
-      score -= 12;
+      score -= 14;
     }
   }
 

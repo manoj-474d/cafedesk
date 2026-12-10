@@ -19,6 +19,7 @@ import type {
   UserProfile,
   UserSubscription,
 } from '../types/subscription';
+import { trackPlatformEvent } from '../utils/analytics';
 
 const FREE_PERMISSIONS: PlanPermissions = {
   wifi_details: false,
@@ -50,11 +51,16 @@ const DEFAULT_FALLBACK_PLANS: SubscriptionPlan[] = [
   {
     id: 'plus',
     name: 'Cafe Desk Plus',
-    tagline: 'Unlock custom collections & side-by-side comparison',
+    tagline: 'Unlock verified Wi-Fi speeds, charging sockets & menu prices',
     price_inr: 79,
     interval_days: 30,
     badge_text: 'Monthly',
-    features: ['Personal cafe collections', 'Compare up to 4 cafes', 'Priority booking'],
+    features: [
+      'Verified Wi-Fi speeds & passwords',
+      'Exact charging socket counts',
+      'Verified coffee, tea & food INR prices',
+      'Compare up to 3 cafes in full detail',
+    ],
     sort_order: 2,
     active: true,
     updated_at: 0,
@@ -62,12 +68,16 @@ const DEFAULT_FALLBACK_PLANS: SubscriptionPlan[] = [
   {
     id: 'premium',
     name: 'Cafe Desk Plus Annual',
-    tagline: 'Full year access at best value',
+    tagline: 'Full year access at best value — save 47%',
     price_inr: 499,
     interval_days: 365,
     badge_text: 'Best Value',
     is_recommended: true,
-    features: ['All Plus features for 365 days', 'Unlimited collections', 'Cafe comparison'],
+    features: [
+      'All Plus features for 365 days',
+      'Unlimited personal cafe collections',
+      'Compare up to 3 cafes in full detail',
+    ],
     sort_order: 3,
     active: true,
     updated_at: 0,
@@ -495,7 +505,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                     menu_pricing: true,
                     amenities: true,
                     subscriber_benefits: true,
-                    booking: true,
+                    booking: false,
                     collections: true,
                     compare: true,
                   }
@@ -864,6 +874,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           };
           setSavedCafes(data.savedCafes);
           setCollections(data.collections);
+          trackPlatformEvent('wishlist_add', snapshot.name, `/cafe/${snapshot.key}`);
           return;
         }
       } catch {
@@ -888,6 +899,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           ];
       setSavedCafes(nextSaved);
       if (staticUserKey) saveStaticSavedCafes(staticUserKey, nextSaved);
+      trackPlatformEvent('wishlist_add', snapshot.name, `/cafe/${snapshot.key}`);
     },
     [user, savedCafes, openUpgradeModal]
   );
@@ -1030,38 +1042,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [hasPermission, openUpgradeModal]
   );
 
-  const toggleCompareCafe = useCallback(
-    (cafe: LocationItem) => {
-      if (!hasPermission('compare')) {
-        openUpgradeModal({
-          featureName: 'Cafe Battle — Compare Up to 3 Places',
-          requiredPlan: 'plus',
-          description: isExpired
-            ? 'Your subscription has expired. Renew your plan to compare cafe prices, Wi-Fi speeds, and power sockets side-by-side.'
-            : 'Compare up to 3 places side-by-side across rating, distance, price, hours, facilities, and workspace suitability with Cafe Desk Plus.',
-        });
-        return;
+  const toggleCompareCafe = useCallback((cafe: LocationItem) => {
+    setCompareList((prev) => {
+      const exists = prev.some((c) => c.id === cafe.id);
+      if (exists) return prev.filter((c) => c.id !== cafe.id);
+      if (prev.length >= 1) {
+        void fetch(resolveApiUrl('/api/explorer/event'), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...getUserSessionHeaders(),
+          },
+          credentials: 'include',
+          body: JSON.stringify({ eventType: 'compare_places', targetKey: cafe.id }),
+        }).catch(() => {});
       }
-      setCompareList((prev) => {
-        const exists = prev.some((c) => c.id === cafe.id);
-        if (exists) return prev.filter((c) => c.id !== cafe.id);
-        if (prev.length >= 1) {
-          void fetch(resolveApiUrl('/api/explorer/event'), {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              ...getUserSessionHeaders(),
-            },
-            credentials: 'include',
-            body: JSON.stringify({ eventType: 'compare_places', targetKey: cafe.id }),
-          }).catch(() => {});
-        }
-        if (prev.length >= 3) return [...prev.slice(1), cafe];
-        return [...prev, cafe];
-      });
-    },
-    [hasPermission, isExpired, openUpgradeModal]
-  );
+      if (prev.length >= 3) return [...prev.slice(1), cafe];
+      return [...prev, cafe];
+    });
+  }, []);
 
   const removeCompareCafe = useCallback((id: string) => {
     setCompareList((prev) => prev.filter((c) => c.id !== id));

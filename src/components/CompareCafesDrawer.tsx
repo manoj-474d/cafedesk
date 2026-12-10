@@ -1,14 +1,16 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ArrowUpRight, GitCompareArrows, Navigation, Star, Trash2, X } from 'lucide-react';
-import { getNoiseSummary } from '../config/constants';
+import { ArrowUpRight, GitCompareArrows, Lock, Navigation, Star, Trash2, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useDiscovery } from '../context/DiscoveryContext';
+import { trackPlatformEvent } from '../utils/analytics';
 import {
   buildGoogleMapsDirectionsUrl,
   formatDistanceKm,
   getCafeDetailRoute,
   getCafeSourceMeta,
+  getPublicBudgetLabel,
+  stripInlineRupeePrice,
 } from '../utils/cafeHelpers';
 
 export function CompareCafesDrawer() {
@@ -17,7 +19,7 @@ export function CompareCafesDrawer() {
   const {
     authenticated,
     isSubscribed,
-    hasPermission,
+    openUpgradeModal,
     compareList,
     compareModalOpen,
     setCompareModalOpen,
@@ -25,10 +27,19 @@ export function CompareCafesDrawer() {
     clearCompare,
   } = useAuth();
 
-  if (!hasPermission('compare') || compareList.length === 0) return null;
+  if (compareList.length === 0) return null;
 
   const isDetailRoute = /^\/(?:locations|cafe|discover)\/[^/]+/.test(pathname);
   const enrichedList = compareList.map((item) => getEffectiveLocation(item));
+
+  const handleUnlockPrompt = () => {
+    openUpgradeModal({
+      featureName: 'Unlock More Cafe Details',
+      requiredPlan: 'plus',
+      description:
+        'Find the perfect workspace with CafeDesk Premium. Unlock Wi-Fi speeds, charging socket counts, and itemized food & beverage prices from ₹79/month.',
+    });
+  };
 
   return (
     <>
@@ -44,7 +55,7 @@ export function CompareCafesDrawer() {
           <GitCompareArrows className="w-4 h-4 text-[#f59e0b] shrink-0" aria-hidden="true" />
           <div className="min-w-0">
             <p className="text-xs font-semibold text-white">
-              Cafe Battle ({enrichedList.length}/3 selected)
+              Compare Cafes ({enrichedList.length}/3 selected)
             </p>
             <p className="text-[11px] text-[#d6cbba] truncate">
               {enrichedList.map((c) => c.name).join(' vs ')}
@@ -63,7 +74,7 @@ export function CompareCafesDrawer() {
           <button
             type="button"
             onClick={clearCompare}
-            aria-label="Clear Cafe Battle tray"
+            aria-label="Clear comparison tray"
             className="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors"
           >
             <Trash2 className="w-4 h-4" />
@@ -71,12 +82,12 @@ export function CompareCafesDrawer() {
         </div>
       </div>
 
-      {/* Side-by-Side Cafe Battle Modal */}
+      {/* Side-by-Side Comparison Modal */}
       {compareModalOpen && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Cafe Battle comparison"
+          aria-label="Compare cafes side-by-side"
           className="fixed inset-0 z-50 bg-[#1c1613]/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => setCompareModalOpen(false)}
         >
@@ -87,10 +98,10 @@ export function CompareCafesDrawer() {
             <div className="sticky top-0 z-10 p-4 sm:p-5 bg-[#1c1613] text-white flex items-center justify-between gap-4">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[#f59e0b]">
-                  Cafe Battle · Side-by-Side (Up to 3 Places)
+                  Cafe Comparison · Side-by-Side (Up to 3 Cafes)
                 </p>
                 <h2 className="font-serif-display text-xl sm:text-2xl font-bold">
-                  Compare Rating, Distance, Prices &amp; Work Fit
+                  Location, Distance, Price Range, Laptop Fit, Wi-Fi &amp; Sockets
                 </h2>
               </div>
               <button
@@ -108,11 +119,11 @@ export function CompareCafesDrawer() {
               {enrichedList.map((c) => {
                 const wifiOk = c.access?.unlockedSections?.wifi_details ?? isSubscribed;
                 const socketsOk = c.access?.unlockedSections?.power_sockets ?? isSubscribed;
-                const workOk = c.access?.unlockedSections?.workspace_details ?? isSubscribed;
                 const priceOk = c.access?.unlockedSections?.menu_pricing ?? isSubscribed;
                 const sourceMeta = getCafeSourceMeta(c);
                 const dirUrl = buildGoogleMapsDirectionsUrl(c);
                 const distLabel = formatDistanceKm(c.distanceKm);
+                const cafeRoute = getCafeDetailRoute(c.slug, true);
 
                 return (
                   <article
@@ -121,19 +132,16 @@ export function CompareCafesDrawer() {
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${sourceMeta.badgeClass}`}>
-                            {sourceMeta.label}
-                          </span>
-                          {c.category && (
-                            <span className="px-2 py-0.5 rounded-full bg-[#faf7f2] border border-[#e6ddd0] text-[10px] font-medium text-[#5c4e45]">
-                              {c.category}
-                            </span>
-                          )}
-                        </div>
+                        <p className="text-[11px] text-[#5c4e45] font-medium mb-0.5">
+                          <span className="text-[#1b4d3e] font-semibold">{sourceMeta.label}</span>
+                          {c.category ? ` · ${c.category}` : ''}
+                        </p>
                         <Link
                           to={getCafeDetailRoute(c.slug, authenticated)}
-                          onClick={() => setCompareModalOpen(false)}
+                          onClick={() => {
+                            trackPlatformEvent('cafe_card_click', c.name, cafeRoute);
+                            setCompareModalOpen(false);
+                          }}
                           className="font-serif-display text-lg font-bold text-[#1c1613] hover:text-[#b45309]"
                         >
                           {c.name}
@@ -155,49 +163,90 @@ export function CompareCafesDrawer() {
 
                     <div className="grid grid-cols-2 gap-2 text-xs">
                       <div className="p-2.5 rounded-xl bg-[#faf7f2] border border-[#e6ddd0]">
-                        <p className="text-[10px] font-semibold uppercase text-[#5c4e45]">Rating</p>
-                        <p className="font-semibold mt-0.5 inline-flex items-center gap-1">
-                          <Star className="w-3 h-3 text-[#d97706] fill-[#d97706]" aria-hidden="true" />
-                          <span>{c.rating !== null ? `${c.rating.toFixed(1)}` : 'Not rated'}</span>
+                        <p className="text-[11px] font-semibold text-[#5c4e45]">Price Range</p>
+                        <p className="font-mono-data tabular-nums font-bold mt-0.5">
+                          {getPublicBudgetLabel(c)}
                         </p>
                       </div>
                       <div className="p-2.5 rounded-xl bg-[#faf7f2] border border-[#e6ddd0]">
-                        <p className="text-[10px] font-semibold uppercase text-[#5c4e45]">Wi-Fi</p>
+                        <p className="text-[11px] font-semibold text-[#5c4e45]">Laptop Fit</p>
                         <p className="font-semibold mt-0.5">
-                          {!wifiOk
-                            ? 'Subscribers only'
-                            : c.wifi_mbps !== null
-                            ? `${c.wifi_mbps} Mbps`
-                            : c.wifi_available === 'yes'
-                            ? 'Available'
+                          {c.laptop_friendly
+                            ? 'Laptop-friendly'
+                            : c.suitable_for_studying === 'yes'
+                            ? 'Study-friendly'
                             : 'Not verified'}
                         </p>
                       </div>
                       <div className="p-2.5 rounded-xl bg-[#faf7f2] border border-[#e6ddd0]">
-                        <p className="text-[10px] font-semibold uppercase text-[#5c4e45]">Sockets &amp; Noise</p>
-                        <p className="font-semibold mt-0.5">
-                          {!socketsOk || !workOk
-                            ? 'Subscribers only'
-                            : `${
-                                c.sockets_count !== null
-                                  ? `${c.sockets_count} sockets`
-                                  : c.charging_sockets === 'yes' || c.sockets_claimed
-                                  ? 'Plugs yes'
-                                  : 'Plugs unverified'
-                              } · ${getNoiseSummary(c.noise_level) ?? 'Not verified'}`}
-                        </p>
+                        <p className="text-[11px] font-semibold text-[#5c4e45]">Wi-Fi Speeds</p>
+                        {wifiOk ? (
+                          <p className="font-semibold mt-0.5">
+                            {c.wifi_mbps !== null
+                              ? `${c.wifi_mbps} Mbps`
+                              : c.wifi_available === 'yes'
+                              ? 'Available'
+                              : 'Not verified'}
+                          </p>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={handleUnlockPrompt}
+                            className="mt-0.5 inline-flex items-center gap-1 text-[#b45309] font-semibold hover:underline text-left"
+                          >
+                            <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                            <span>Unlock More Cafe Details</span>
+                          </button>
+                        )}
                       </div>
                       <div className="p-2.5 rounded-xl bg-[#faf7f2] border border-[#e6ddd0]">
-                        <p className="text-[10px] font-semibold uppercase text-[#5c4e45]">
-                          Price Range
-                        </p>
-                        <p className="font-mono-data font-bold mt-0.5">
-                          {!priceOk
-                            ? 'Subscribers only'
-                            : c.avg_cost_per_person !== null
-                            ? `₹${c.avg_cost_per_person}`
-                            : c.price_range || 'Not available'}
-                        </p>
+                        <p className="text-[11px] font-semibold text-[#5c4e45]">Charging Sockets</p>
+                        {socketsOk ? (
+                          <p className="font-semibold mt-0.5">
+                            {c.sockets_count !== null
+                              ? `${c.sockets_count} sockets`
+                              : c.charging_sockets === 'yes' || c.sockets_claimed
+                              ? 'Available'
+                              : 'Not verified'}
+                          </p>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={handleUnlockPrompt}
+                            className="mt-0.5 inline-flex items-center gap-1 text-[#b45309] font-semibold hover:underline text-left"
+                          >
+                            <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                            <span>Unlock More Cafe Details</span>
+                          </button>
+                        )}
+                      </div>
+                      <div className="col-span-2 p-2.5 rounded-xl bg-[#faf7f2] border border-[#e6ddd0]">
+                        <p className="text-[11px] font-semibold text-[#5c4e45]">Food &amp; Beverages</p>
+                        {c.popular_items.length > 0 && (
+                          <p className="text-xs text-[#1c1613] mt-0.5">
+                            {c.popular_items.slice(0, 3).map(stripInlineRupeePrice).join(', ')}
+                          </p>
+                        )}
+                        {!priceOk ? (
+                          <button
+                            type="button"
+                            onClick={handleUnlockPrompt}
+                            className="mt-1 inline-flex items-center gap-1 text-[#b45309] font-semibold hover:underline"
+                          >
+                            <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                            <span>Unlock itemized menu prices</span>
+                          </button>
+                        ) : (
+                          <div className="mt-1 text-xs text-[#1b4d3e] font-mono-data">
+                            {[
+                              c.coffee_price ? `Coffee: ${c.coffee_price}` : '',
+                              c.tea_price ? `Tea: ${c.tea_price}` : '',
+                              c.snacks_price ? `Snacks: ${c.snacks_price}` : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' · ') || 'No itemized prices listed'}
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -227,31 +276,30 @@ export function CompareCafesDrawer() {
               <table className="w-full text-left border-collapse text-xs sm:text-sm">
                 <thead>
                   <tr className="border-b border-[#e6ddd0]">
-                    <th className="py-3 pr-4 font-semibold text-[#5c4e45] w-44">Feature</th>
+                    <th className="py-3 pr-4 font-semibold text-[#5c4e45] w-44">Compare Field</th>
                     {enrichedList.map((cafe) => {
                       const sourceMeta = getCafeSourceMeta(cafe);
+                      const cafeRoute = getCafeDetailRoute(cafe.slug, true);
                       return (
                         <th key={cafe.id} className="py-3 px-3 min-w-[200px] align-top">
                           <div className="flex items-start justify-between gap-2">
-                            <div className="space-y-1">
-                              <span
-                                className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold ${sourceMeta.badgeClass}`}
-                              >
-                                {sourceMeta.label}
-                              </span>
+                            <div className="space-y-0.5">
+                              <p className="text-[11px] font-medium text-[#5c4e45]">
+                                <span className="text-[#1b4d3e] font-semibold">{sourceMeta.label}</span>
+                                {cafe.category ? ` · ${cafe.category}` : ''}
+                              </p>
                               <div>
                                 <Link
                                   to={getCafeDetailRoute(cafe.slug, authenticated)}
-                                  onClick={() => setCompareModalOpen(false)}
+                                  onClick={() => {
+                                    trackPlatformEvent('cafe_card_click', cafe.name, cafeRoute);
+                                    setCompareModalOpen(false);
+                                  }}
                                   className="font-serif-display text-base font-bold text-[#1c1613] hover:text-[#b45309]"
                                 >
                                   {cafe.name}
                                 </Link>
                               </div>
-                              <p className="text-xs font-normal text-[#5c4e45]">
-                                {cafe.area}
-                                {cafe.category ? ` · ${cafe.category}` : ''}
-                              </p>
                             </div>
                             <button
                               type="button"
@@ -269,88 +317,137 @@ export function CompareCafesDrawer() {
                 </thead>
                 <tbody className="divide-y divide-[#e6ddd0] text-[#1c1613]">
                   <tr>
-                    <td className="py-3 pr-4 font-medium text-[#5c4e45]">Distance &amp; Rating</td>
+                    <td className="py-3 pr-4 font-medium text-[#5c4e45]">Location &amp; Distance</td>
                     {enrichedList.map((c) => {
                       const distLabel = formatDistanceKm(c.distanceKm);
                       return (
                         <td key={c.id} className="py-3 px-3 font-medium">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="inline-flex items-center gap-1">
-                              <Star className="w-3.5 h-3.5 text-[#d97706] fill-[#d97706]" aria-hidden="true" />
-                              {c.rating !== null ? c.rating.toFixed(1) : 'Not rated'}
-                              {c.rating_count !== null ? ` (${c.rating_count})` : ''}
-                            </span>
-                            {distLabel && (
-                              <span className="inline-flex items-center gap-1 text-xs text-[#1b4d3e] font-mono-data">
-                                <Navigation className="w-3 h-3" aria-hidden="true" />
-                                {distLabel}
-                              </span>
-                            )}
+                          <div className="space-y-0.5">
+                            <p>{c.area}</p>
+                            <div className="flex flex-wrap items-center gap-2 text-xs text-[#5c4e45]">
+                              {distLabel && (
+                                <span className="inline-flex items-center gap-1 text-[#1b4d3e] font-mono-data tabular-nums font-semibold">
+                                  <Navigation className="w-3 h-3" aria-hidden="true" />
+                                  {distLabel}
+                                </span>
+                              )}
+                              {c.rating !== null && (
+                                <span className="inline-flex items-center gap-1 font-mono-data tabular-nums">
+                                  <Star className="w-3 h-3 text-[#d97706] fill-[#d97706]" aria-hidden="true" />
+                                  {c.rating.toFixed(1)}
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </td>
                       );
                     })}
                   </tr>
                   <tr>
-                    <td className="py-3 pr-4 font-medium text-[#5c4e45]">Facilities &amp; Wi-Fi</td>
+                    <td className="py-3 pr-4 font-medium text-[#5c4e45]">Price Range</td>
+                    {enrichedList.map((c) => (
+                      <td key={c.id} className="py-3 px-3 font-mono-data tabular-nums font-semibold">
+                        {getPublicBudgetLabel(c)}
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td className="py-3 pr-4 font-medium text-[#5c4e45]">Laptop Friendliness</td>
+                    {enrichedList.map((c) => (
+                      <td key={c.id} className="py-3 px-3">
+                        {c.laptop_friendly
+                          ? 'Laptop-friendly'
+                          : c.suitable_for_studying === 'yes'
+                          ? 'Study-friendly'
+                          : 'Not verified'}
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td className="py-3 pr-4 font-medium text-[#5c4e45]">Wi-Fi Speeds</td>
                     {enrichedList.map((c) => {
                       const wifiOk = c.access?.unlockedSections?.wifi_details ?? isSubscribed;
+                      return (
+                        <td key={c.id} className="py-3 px-3 font-medium">
+                          {wifiOk ? (
+                            c.wifi_mbps !== null ? (
+                              `${c.wifi_mbps} Mbps`
+                            ) : c.wifi_available === 'yes' ? (
+                              'Wi-Fi available'
+                            ) : (
+                              'Not verified'
+                            )
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={handleUnlockPrompt}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-[#b45309] hover:underline"
+                            >
+                              <Lock className="w-3 h-3" aria-hidden="true" />
+                              <span>Unlock More Cafe Details</span>
+                            </button>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                  <tr>
+                    <td className="py-3 pr-4 font-medium text-[#5c4e45]">Charging Sockets</td>
+                    {enrichedList.map((c) => {
                       const sockOk = c.access?.unlockedSections?.power_sockets ?? isSubscribed;
                       return (
                         <td key={c.id} className="py-3 px-3 font-medium">
-                          {!wifiOk || !sockOk
-                            ? 'Subscribers only'
-                            : `${
-                                c.wifi_mbps !== null
-                                  ? `${c.wifi_mbps} Mbps`
-                                  : c.wifi_available === 'yes'
-                                  ? 'Wi-Fi yes'
-                                  : 'Wi-Fi not verified'
-                              } · ${
-                                c.sockets_count !== null
-                                  ? `${c.sockets_count} sockets`
-                                  : c.charging_sockets === 'yes' || c.sockets_claimed
-                                  ? 'Plugs available'
-                                  : 'Plugs not verified'
-                              }`}
+                          {sockOk ? (
+                            c.sockets_count !== null ? (
+                              `${c.sockets_count} sockets`
+                            ) : c.charging_sockets === 'yes' || c.sockets_claimed ? (
+                              'Charging sockets available'
+                            ) : (
+                              'Not verified'
+                            )
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={handleUnlockPrompt}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-[#b45309] hover:underline"
+                            >
+                              <Lock className="w-3 h-3" aria-hidden="true" />
+                              <span>Unlock More Cafe Details</span>
+                            </button>
+                          )}
                         </td>
                       );
                     })}
                   </tr>
                   <tr>
-                    <td className="py-3 pr-4 font-medium text-[#5c4e45]">Workspace Suitability</td>
-                    {enrichedList.map((c) => {
-                      const ok = c.access?.unlockedSections?.workspace_details ?? isSubscribed;
-                      return (
-                        <td key={c.id} className="py-3 px-3">
-                          {!ok
-                            ? 'Subscribers only'
-                            : `${getNoiseSummary(c.noise_level) ?? 'Noise not verified'} · ${
-                                c.laptop_friendly ? 'Laptop-friendly' : 'Suitability not verified'
-                              }`}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                  <tr>
-                    <td className="py-3 pr-4 font-medium text-[#5c4e45]">Price &amp; Beverages</td>
+                    <td className="py-3 pr-4 font-medium text-[#5c4e45]">Food &amp; Beverages</td>
                     {enrichedList.map((c) => {
                       const ok = c.access?.unlockedSections?.menu_pricing ?? isSubscribed;
                       return (
-                        <td key={c.id} className="py-3 px-3 space-y-0.5 text-xs">
+                        <td key={c.id} className="py-3 px-3 space-y-1 text-xs">
+                          {c.popular_items.length > 0 && (
+                            <p className="text-[#1c1613]">
+                              {c.popular_items.slice(0, 3).map(stripInlineRupeePrice).join(', ')}
+                            </p>
+                          )}
                           {!ok ? (
-                            <span className="text-[#b45309] font-medium">Subscribers only</span>
+                            <button
+                              type="button"
+                              onClick={handleUnlockPrompt}
+                              className="inline-flex items-center gap-1 font-semibold text-[#b45309] hover:underline"
+                            >
+                              <Lock className="w-3 h-3" aria-hidden="true" />
+                              <span>Unlock More Cafe Details</span>
+                            </button>
                           ) : (
-                            <>
-                              <div className="font-mono-data font-semibold text-sm">
-                                {c.avg_cost_per_person !== null
-                                  ? `₹${c.avg_cost_per_person} avg`
-                                  : c.price_range || 'Not available'}
-                              </div>
+                            <div className="space-y-0.5 font-mono-data text-[#1b4d3e]">
                               {c.coffee_price && <div>Coffee: {c.coffee_price}</div>}
                               {c.tea_price && <div>Tea: {c.tea_price}</div>}
                               {c.snacks_price && <div>Snacks: {c.snacks_price}</div>}
-                            </>
+                              {!c.coffee_price && !c.tea_price && !c.snacks_price && (
+                                <div className="text-[#5c4e45] font-sans">No itemized prices listed</div>
+                              )}
+                            </div>
                           )}
                         </td>
                       );

@@ -42,7 +42,7 @@ const COMPARISON_ROWS: Array<{
     plus: true,
   },
   {
-    label: 'Browse curated Bengaluru collections & Cafe of the Day',
+    label: 'Browse curated Bengaluru collections & study-friendly picks',
     free: true,
     plus: true,
   },
@@ -52,22 +52,22 @@ const COMPARISON_ROWS: Array<{
     plus: true,
   },
   {
+    label: 'General budget brackets (Under ₹100 / ₹200 / ₹300 / ₹500) & food tags',
+    free: true,
+    plus: true,
+  },
+  {
+    label: 'Compare up to 3 Bengaluru cafes side-by-side (basic info free; specs with Plus)',
+    free: 'Basic Info',
+    plus: 'Full Specs',
+  },
+  {
     label: 'Complete coffee, tea, snack & meal prices + average budget per person',
     free: 'Preview',
     plus: true,
   },
   {
-    label: 'Verified Wi-Fi availability, measured speeds (Mbps) & work/meeting filters',
-    free: false,
-    plus: true,
-  },
-  {
-    label: 'Advanced budget & food category filters',
-    free: false,
-    plus: true,
-  },
-  {
-    label: 'Compare up to 4 Bengaluru cafes side-by-side',
+    label: 'Verified Wi-Fi availability, measured speeds (Mbps) & charging socket counts',
     free: false,
     plus: true,
   },
@@ -144,7 +144,7 @@ export function PricingPage() {
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-16 space-y-12 sm:space-y-14">
       {/* Header */}
       <header className="max-w-3xl mx-auto text-center space-y-4">
-        <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#ecfdf5] border border-[#bbf7d0] text-xs uppercase tracking-[0.14em] font-semibold text-[#1b4d3e]">
+        <span className="inline-flex items-center px-3 py-1 rounded-lg bg-[#ecfdf5] border border-[#bbf7d0] text-xs uppercase tracking-[0.14em] font-semibold text-[#1b4d3e]">
           Simple, Transparent Memberships
         </span>
         <h1 className="font-serif-display text-3xl sm:text-5xl font-semibold text-[#1c1613] text-balance">
@@ -221,7 +221,7 @@ export function PricingPage() {
               <div className="space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold uppercase tracking-wider ${
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold uppercase tracking-wider ${
                       isHighlighted
                         ? 'bg-[#b45309] text-white'
                         : isFree
@@ -239,7 +239,7 @@ export function PricingPage() {
                     <span>{plan.badge_text || (isFree ? 'Free Forever' : 'Membership Plan')}</span>
                   </span>
                   {isCurrent && (
-                    <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#ecfdf5] text-[#1b4d3e] border border-[#bbf7d0] text-[11px] font-semibold">
+                    <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-[#ecfdf5] text-[#1b4d3e] border border-[#bbf7d0] text-[11px] font-semibold">
                       Current Plan
                     </span>
                   )}

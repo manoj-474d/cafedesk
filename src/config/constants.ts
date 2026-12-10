@@ -7,7 +7,7 @@
 export const SITE_CONFIG = {
   name: 'Cafe Desk',
   domain: 'cafedesk.space',
-  tagline: 'Find Your Perfect Work Cafe.',
+  tagline: 'Find Your Perfect Cafe. Work, Study & Relax.',
   city: 'Bengaluru',
   whatsappNumber: '918217379133',
   whatsappDisplay: '+91 82173 79133',
@@ -358,6 +358,7 @@ export type BudgetBracketId =
   | 'under-150'
   | 'under-200'
   | 'under-300'
+  | 'under-500'
   | '300-plus'
   | '50-100'
   | '100-200'
@@ -380,6 +381,7 @@ export const BUDGET_BRACKETS: BudgetBracket[] = [
   { id: 'under-150', label: 'Under ₹150', min: 0, max: 150 },
   { id: 'under-200', label: 'Under ₹200', min: 0, max: 200 },
   { id: 'under-300', label: 'Under ₹300', min: 0, max: 300 },
+  { id: 'under-500', label: 'Under ₹500', min: 0, max: 500 },
   { id: '300-plus', label: '₹300 and above', min: 300, max: null },
 ];
 
@@ -446,12 +448,12 @@ export interface QuickFilterChip {
 }
 
 export const HOME_QUICK_FILTERS: QuickFilterChip[] = [
-  { id: 'tea', label: 'Tea Under ₹30', to: '/discover?q=Tea+under+₹30' },
-  { id: 'coffee', label: 'Coffee Under ₹50', to: '/discover?q=Coffee+under+₹50' },
-  { id: 'snacks', label: 'Snacks Under ₹50', to: '/discover?category=snacks&budget=under-50' },
-  { id: 'budget', label: 'Best Food Under ₹100', to: '/discover?budget=under-100' },
-  { id: 'bakery', label: 'Bakeries & Puffs', to: '/discover?category=bakery' },
-  { id: 'workspaces', label: 'Workspaces', to: '/discover?category=workspaces' },
+  { id: 'under-100', label: 'Under ₹100', to: '/discover?budget=under-100' },
+  { id: 'under-200', label: 'Under ₹200', to: '/discover?budget=under-200' },
+  { id: 'under-300', label: 'Under ₹300', to: '/discover?budget=under-300' },
+  { id: 'under-500', label: 'Under ₹500', to: '/discover?budget=under-500' },
+  { id: 'wifi', label: 'Cafes with Wi-Fi', to: '/discover?wifi=1' },
+  { id: 'sockets', label: 'Charging Sockets', to: '/discover?sockets=1' },
 ];
 
 export const BENGALURU_CENTER = { lat: 12.9716, lng: 77.5946 } as const;
@@ -484,7 +486,7 @@ export const DEFAULT_FEATURE_FLAGS = {
   notifications: true,
   owner_portal: true,
   promotions: true,
-  bookings: true,
+  bookings: false,
   live_google_places: true,
 } as const;
 

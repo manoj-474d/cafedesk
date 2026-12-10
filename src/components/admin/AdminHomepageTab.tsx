@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { ArrowDown, ArrowUp, Eye, EyeOff, Image as ImageIcon, Save } from 'lucide-react';
 import type {
   HomepageSectionConfig,
-  LocationItem,
   MediaAsset,
   SiteSettings,
 } from '../../types/cms';
@@ -10,7 +9,6 @@ import { MediaPickerModal } from './MediaPickerModal';
 
 interface AdminHomepageTabProps {
   settings: SiteSettings;
-  locations: LocationItem[];
   media: MediaAsset[];
   csrfToken: string;
   onMediaUploaded: (item: MediaAsset) => void;
@@ -28,7 +26,6 @@ function toLocalDatetimeInput(val?: string): string {
 
 export function AdminHomepageTab({
   settings,
-  locations,
   media,
   csrfToken,
   onMediaUploaded,
@@ -304,31 +301,6 @@ export function AdminHomepageTab({
                 />
               </div>
             </div>
-          </div>
-
-          {/* Cafe of the Day Editorial Spotlight Override */}
-          <div className="p-6 rounded-xl border border-[#e2e8f0] bg-white space-y-3">
-            <div>
-              <h3 className="text-sm font-semibold text-[#0f172a]">Cafe of the Day Spotlight</h3>
-              <p className="text-xs text-[#64748b]">
-                Pin a specific cafe as today&apos;s featured homepage highlight, or leave on automatic daily rotation.
-              </p>
-            </div>
-            <select
-              aria-label="Cafe of the Day selection"
-              value={form.cafe_of_the_day_slug ?? ''}
-              onChange={(e) => setForm({ ...form, cafe_of_the_day_slug: e.target.value })}
-              className="w-full h-10 px-3 rounded-lg border border-[#cbd5e1] bg-[#f8fafc] text-xs font-semibold text-[#0f172a]"
-            >
-              <option value="">Automatic Daily Rotation (Featured / Verified Cafes)</option>
-              {locations
-                .filter((l) => l.published)
-                .map((loc) => (
-                  <option key={loc.id} value={loc.slug}>
-                    {loc.name} — {loc.area}
-                  </option>
-                ))}
-            </select>
           </div>
         </div>
       </div>

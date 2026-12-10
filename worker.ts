@@ -88,7 +88,7 @@ const PAID_PERMISSIONS: PlanPermissions = {
   menu_pricing: true,
   amenities: true,
   subscriber_benefits: true,
-  booking: true,
+  booking: false,
   collections: true,
   compare: true,
 };
@@ -129,7 +129,7 @@ const DEFAULT_PLANS: SubscriptionPlan[] = [
       'Full food & beverage menus, coffee/tea/snack prices & average budget per person',
       'Verified Wi-Fi availability, measured speeds (Mbps) & work/meeting filters',
       'Advanced budget & food category filters',
-      'Compare multiple cafes side-by-side (up to 4 cafes)',
+      'Compare multiple cafes side-by-side (up to 3 cafes)',
       'Personal custom cafe collections & personalized recommendations',
       'Exclusive cafe deals, partner perks & student discounts',
     ],
@@ -851,6 +851,31 @@ async function verifyRazorpaySignature(
 
 export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
+    try {
+      return await handleWorkerFetch(request, env);
+    } catch {
+      const pathname = (() => {
+        try {
+          return new URL(request.url).pathname;
+        } catch {
+          return '/';
+        }
+      })();
+      if (pathname.startsWith('/api/')) {
+        return new Response(JSON.stringify({ error: 'Internal server error.' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        });
+      }
+      return new Response('Service temporarily unavailable. Please retry in a moment.', {
+        status: 503,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      });
+    }
+  },
+};
+
+async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Response> {
     const url = new URL(request.url);
     const pathname = url.pathname;
     const isHttps = url.protocol === 'https:';
@@ -860,8 +885,11 @@ export default {
         : url.origin;
 
     if (!pathname.startsWith('/api/')) {
-      // 1. Canonical host enforcement (www.cafedesk.space -> https://cafedesk.space)
-      if (url.hostname === 'www.cafedesk.space') {
+      // 1. Canonical host & HTTPS enforcement (www / http -> https://cafedesk.space)
+      if (
+        url.hostname === 'www.cafedesk.space' ||
+        (url.hostname === 'cafedesk.space' && url.protocol === 'http:')
+      ) {
         return Response.redirect(`https://cafedesk.space${pathname}${url.search}`, 301);
       }
 
@@ -1036,6 +1064,153 @@ export default {
     // Analytics visit
     if (pathname === '/api/analytics/visit' && request.method === 'POST') {
       return jsonResponse(request, env, { ok: true });
+    }
+
+    // Platform analytics event tracking
+    if (pathname === '/api/analytics/event' && request.method === 'POST') {
+      const ip = getWorkerClientIp(request);
+      const rl = checkWorkerRateLimit(`evt:${ip}`, 120, 60 * 1000);
+      if (!rl.allowed) return jsonResponse(request, env, { ok: false }, 429);
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      const allowed = new Set([
+        'homepage_visit',
+        'search_performed',
+        'cafe_card_click',
+        'login_page_view',
+        'google_login_attempt',
+        'registration_success',
+        'subscription_upgrade',
+        'wishlist_add',
+        'cafe_suggestion',
+      ]);
+      const eventName = cleanStr(body.event, 60);
+      if (!allowed.has(eventName)) {
+        return jsonResponse(request, env, { error: 'Unsupported analytics event.' }, 400);
+      }
+      await supabaseServiceRest(env, 'analytics_events', {
+        method: 'POST',
+        body: JSON.stringify({
+          event_name: eventName,
+          label: cleanStr(body.label, 200),
+          path: cleanStr(body.path, 200),
+          meta_json:
+            body.meta && typeof body.meta === 'object' ? body.meta : {},
+        }),
+      }).catch(() => {});
+      return jsonResponse(request, env, { ok: true });
+    }
+
+    // Cafe suggestions & public submissions
+    if (pathname === '/api/submissions' && request.method === 'POST') {
+      const ip = getWorkerClientIp(request);
+      const rl = checkWorkerRateLimit(`submit:${ip}`, 15, 15 * 60 * 1000);
+      if (!rl.allowed) {
+        return jsonResponse(
+          request,
+          env,
+          { error: `Too many submissions. Please wait ${rl.retryAfterSec} seconds.` },
+          429
+        );
+      }
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      const type = cleanStr(body.type, 40);
+      const allowedTypes = new Set([
+        'contact_enquiry',
+        'cafe_suggest',
+        'cafe_update',
+        'owner_enquiry',
+        'newsletter',
+      ]);
+      if (!allowedTypes.has(type)) {
+        return jsonResponse(request, env, { error: 'Invalid submission type.' }, 400);
+      }
+      const cafeName = cleanStr(body.cafeName, 140);
+      const area = cleanStr(body.area, 80);
+      const contactName = cleanStr(body.contactName, 100);
+      const contactInfo = cleanStr(body.contactInfo, 180);
+      const plan = cleanStr(body.plan, 60);
+      const notes = cleanStr(body.notes, 2000);
+      const mapOrAddress = cleanStr(body.mapOrAddress, 300);
+      const websiteUrlRaw = cleanStr(body.websiteUrl, 400);
+      let websiteUrl = '';
+      if (websiteUrlRaw) {
+        try {
+          const parsedUrl = new URL(websiteUrlRaw);
+          if (parsedUrl.protocol === 'https:' || parsedUrl.protocol === 'http:') {
+            websiteUrl = websiteUrlRaw;
+          } else {
+            return jsonResponse(request, env, { error: 'Website link must start with http:// or https://.' }, 400);
+          }
+        } catch {
+          return jsonResponse(request, env, { error: 'Website link must start with http:// or https://.' }, 400);
+        }
+      }
+      if (type === 'newsletter' && (!contactInfo || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactInfo))) {
+        return jsonResponse(request, env, { error: 'Please enter a valid email address.' }, 400);
+      }
+      if (type === 'cafe_suggest' && (!cafeName || (!area && !mapOrAddress))) {
+        return jsonResponse(
+          request,
+          env,
+          { error: 'Cafe name and location/area or Google Maps link are required.' },
+          400
+        );
+      }
+      const photos = (Array.isArray(body.photos) ? body.photos.slice(0, 6) : [])
+        .map((p) => String(p ?? '').trim())
+        .filter((s) => /^https?:\/\//i.test(s) || /^data:image\/(?:png|jpeg|webp);base64,/i.test(s))
+        .map((s) => s.slice(0, 120000));
+
+      const payload = {
+        mapOrAddress,
+        websiteUrl,
+        photos,
+        wifiAndSockets: cleanStr(body.wifiAndSockets, 200),
+        email: cleanStr(body.email, 160),
+        notes,
+      };
+      const ins = await supabaseServiceRest(env, 'cafe_submissions', {
+        method: 'POST',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify({
+          type,
+          cafe_name: cafeName || null,
+          area: area || null,
+          contact_name: contactName || null,
+          contact_info: contactInfo || null,
+          plan: plan || null,
+          website_url: websiteUrl,
+          photos_json: photos,
+          payload_json: payload,
+          status: 'new',
+        }),
+      });
+      if (type === 'cafe_suggest') {
+        await supabaseServiceRest(env, 'analytics_events', {
+          method: 'POST',
+          body: JSON.stringify({
+            event_name: 'cafe_suggestion',
+            label: cafeName || area || 'Cafe suggestion',
+            path: '/submit-cafe',
+            meta_json: { area, hasWebsite: Boolean(websiteUrl), photos: photos.length },
+          }),
+        }).catch(() => {});
+      }
+      const created = ins?.ok ? ((await ins.json().catch(() => [])) as Array<{ id?: number }>) : [];
+      return jsonResponse(request, env, { ok: true, id: created[0]?.id ?? Date.now() }, 201);
+    }
+
+    // Bookings disabled across platform
+    if (pathname === '/api/bookings' && request.method === 'POST') {
+      return jsonResponse(
+        request,
+        env,
+        {
+          error: 'Table and workspace bookings are not offered on CafeDesk. Explore cafes freely and visit in person.',
+          code: 'BOOKINGS_DISABLED',
+        },
+        403
+      );
     }
 
     // Subscription Plans + Razorpay status (never exposes keySecret)
@@ -2641,6 +2816,10 @@ export default {
         allowedPlans.includes(subscription.plan_id);
 
       (Object.keys(unlockedSections) as Array<keyof typeof unlockedSections>).forEach((sec) => {
+        if (sec === 'booking') {
+          unlockedSections.booking = false;
+          return;
+        }
         const override = cafe.locked_sections_override?.[sec];
         let requiresSub: boolean;
         if (override === 'public') requiresSub = false;
@@ -2659,13 +2838,15 @@ export default {
       });
 
       const lockedSections = (Object.keys(unlockedSections) as Array<keyof typeof unlockedSections>).filter(
-        (k) => !unlockedSections[k]
+        (k) => k !== 'booking' && !unlockedSections[k]
       );
       const hasAccess = Boolean(
         accessRule === 'free_public' ||
           (subscription.effective_active &&
             planAllowed &&
-            Object.values(unlockedSections).some(Boolean))
+            (Object.keys(unlockedSections) as Array<keyof typeof unlockedSections>)
+              .filter((k) => k !== 'booking')
+              .some((k) => unlockedSections[k]))
       );
 
       const access = {
@@ -2710,12 +2891,28 @@ export default {
         sanitized.menu_url = '';
       }
       if (!unlockedSections.menu_pricing) {
-        sanitized.avg_cost_per_person = null;
-        sanitized.price_range = '';
         sanitized.coffee_price = null;
         sanitized.tea_price = null;
         sanitized.snacks_price = null;
+        sanitized.desserts_price = null;
         sanitized.meals_price = null;
+        const stripItemPrice = (txt: string): string =>
+          String(txt || '')
+            .replace(/\s*\([^)]*(?:₹|Rs\.?)[^)]*\)/gi, '')
+            .replace(/\s*(?:from|under|at|approx\.?)?\s*₹\s*\d+(?:\s*[–-]\s*₹?\s*\d+)?/gi, '')
+            .replace(/\s{2,}/g, ' ')
+            .trim();
+        sanitized.popular_items = (sanitized.popular_items || []).map(stripItemPrice).filter(Boolean);
+        sanitized.menu_services = (sanitized.menu_services || []).map((m) => ({
+          ...m,
+          price: 'Cafe Desk Plus',
+        }));
+        sanitized.menu_items = (sanitized.menu_items || []).map((m) => ({
+          ...m,
+          name: stripItemPrice(m.name),
+          price_inr: 0,
+          discount_price_inr: null,
+        }));
       }
       if (!unlockedSections.amenities) {
         sanitized.facilities = [];
@@ -2751,5 +2948,4 @@ export default {
     }
 
     return jsonResponse(request, env, { error: `API route not found: ${pathname}` }, 404);
-  },
-};
+}
