@@ -39,6 +39,7 @@ interface WorkerEnv extends AdminWorkerEnv {
   RAZORPAY_KEY_ID?: string;
   VITE_RAZORPAY_KEY_ID?: string;
   RAZORPAY_KEY_SECRET?: string;
+  RAZORPAY_WEBHOOK_SECRET?: string;
   GOOGLE_PLACES_API_KEY?: string;
   GOOGLE_MAPS_API_KEY?: string;
   VITE_GOOGLE_MAPS_API_KEY?: string;
@@ -290,6 +291,30 @@ async function hmacSha256Hex(secret: string, message: string): Promise<string> {
   return toHex(sig);
 }
 
+function sanitizeSafeHttpUrl(raw: unknown, maxLen = 500): string {
+  const s = cleanStr(raw, maxLen);
+  if (!s) return '';
+  try {
+    const parsed = new URL(s);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+  } catch {
+    // ignore malformed URL
+  }
+  return '';
+}
+
+async function verifyRazorpayWebhookSignature(
+  rawBody: string,
+  signature: string,
+  webhookSecret: string
+): Promise<boolean> {
+  if (!rawBody || !signature || !webhookSecret) return false;
+  const expected = await hmacSha256Hex(webhookSecret, rawBody);
+  return timingSafeEqualStr(expected.toLowerCase(), signature.trim().toLowerCase());
+}
+
 async function signJsonToken(secret: string, payload: unknown): Promise<string> {
   const encoded = toBase64Url(textEncoder.encode(JSON.stringify(payload)));
   const sig = await hmacSha256Hex(secret, encoded);
@@ -363,6 +388,7 @@ const WORKER_CSP = [
   "default-src 'self'",
   "base-uri 'self'",
   "object-src 'none'",
+  "frame-ancestors 'self' https://aistudio.google.com https://*.aistudio.google.com https://cafedesk.space https://*.cafedesk.space",
   "form-action 'self' https://checkout.razorpay.com",
   "script-src 'self' 'unsafe-inline' https://accounts.google.com https://maps.googleapis.com https://checkout.razorpay.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
@@ -543,10 +569,14 @@ async function verifySupabaseJwt(
       email?: string;
       phone?: string;
       email_confirmed_at?: string | null;
+      banned_until?: string | null;
       created_at?: string;
       user_metadata?: Record<string, unknown>;
       app_metadata?: Record<string, unknown>;
     };
+    if (sbUser.banned_until && new Date(sbUser.banned_until).getTime() > Date.now()) {
+      return null;
+    }
     const meta = sbUser.user_metadata || {};
     const appMeta = sbUser.app_metadata || {};
     const email = String(sbUser.email || meta.email || '').trim().toLowerCase();
@@ -896,22 +926,32 @@ export default {
     try {
       return await handleWorkerFetch(request, env);
     } catch {
+      let isHttps = false;
       const pathname = (() => {
         try {
-          return new URL(request.url).pathname;
+          const parsed = new URL(request.url);
+          isHttps = parsed.protocol === 'https:';
+          return parsed.pathname;
         } catch {
           return '/';
         }
       })();
       if (pathname.startsWith('/api/')) {
+        const errHeaders = new Headers({
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+        });
+        applySecurityHeaders(errHeaders, isHttps);
         return new Response(JSON.stringify({ error: 'Internal server error.' }), {
           status: 500,
-          headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          headers: errHeaders,
         });
       }
+      const errHeaders = new Headers({ 'Content-Type': 'text/plain; charset=utf-8' });
+      applySecurityHeaders(errHeaders, isHttps);
       return new Response('Service temporarily unavailable. Please retry in a moment.', {
         status: 503,
-        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        headers: errHeaders,
       });
     }
   },
@@ -938,12 +978,17 @@ async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Resp
       // Block direct access to sensitive config, database, or internal files
       const lowerPath = pathname.toLowerCase();
       if (
-        lowerPath.startsWith('/.env') ||
-        lowerPath.startsWith('/.git') ||
+        /^\/\.(?!well-known\/)/i.test(lowerPath) ||
         lowerPath.startsWith('/server/') ||
         lowerPath.startsWith('/data/') ||
         lowerPath.startsWith('/supabase/') ||
+        lowerPath === '/server.ts' ||
+        lowerPath === '/worker.ts' ||
+        lowerPath === '/vite.config.ts' ||
+        lowerPath === '/walkthrough.md' ||
+        lowerPath === '/metadata.json' ||
         lowerPath === '/package.json' ||
+        lowerPath === '/package-lock.json' ||
         lowerPath === '/bun.lock' ||
         lowerPath === '/tsconfig.json' ||
         lowerPath === '/wrangler.jsonc' ||
@@ -952,14 +997,13 @@ async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Resp
         return new Response('Not found', { status: 404 });
       }
 
-      // 2. Fast pass-through for static Vite assets, images, fonts, PWA & manifest files
+      // 2. Fast pass-through for static Vite assets, images, fonts & metadata files
       const isStaticAssetPath =
         pathname !== '/robots.txt' &&
         pathname !== '/sitemap.xml' &&
         (pathname.startsWith('/assets/') ||
           pathname.startsWith('/src/assets/') ||
-          pathname === '/offline.html' ||
-          /\.(?:js|mjs|css|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|eot|json|webmanifest|map|txt|pdf|avif|xml)$/i.test(
+          /\.(?:js|mjs|css|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|eot|json|map|txt|pdf|avif|xml)$/i.test(
             pathname
           ));
 
@@ -967,9 +1011,7 @@ async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Resp
         const assetRes = await env.ASSETS.fetch(request);
         const secureRes = new Response(assetRes.body, assetRes);
         if (assetRes.ok) {
-          if (pathname === '/sw.js' || pathname === '/registerSW.js' || pathname === '/manifest.webmanifest') {
-            secureRes.headers.set('Cache-Control', 'no-cache');
-          } else if (!secureRes.headers.has('Cache-Control')) {
+          if (!secureRes.headers.has('Cache-Control')) {
             if (pathname.startsWith('/assets/') && !pathname.startsWith('/assets/cafes/')) {
               secureRes.headers.set('Cache-Control', 'public, max-age=31536000, immutable');
             } else {
@@ -1094,13 +1136,35 @@ async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Resp
     }
 
     const originHeader = request.headers.get('origin');
-    if (
-      request.method !== 'GET' &&
-      request.method !== 'HEAD' &&
-      originHeader &&
-      !isAllowedCorsOrigin(originHeader, request.url, env)
-    ) {
-      return jsonResponse(request, env, { error: 'Origin not allowed.' }, 403);
+    const isWebhookRoute = pathname === '/api/billing/webhook/razorpay';
+    if (request.method !== 'GET' && request.method !== 'HEAD' && !isWebhookRoute) {
+      if (originHeader && !isAllowedCorsOrigin(originHeader, request.url, env)) {
+        return jsonResponse(request, env, { error: 'Origin not allowed.' }, 403);
+      }
+      if (!originHeader) {
+        const cookies = parseCookies(request.headers.get('cookie'));
+        const hasSessionCookie = Boolean(cookies[USER_SESSION_COOKIE]);
+        const hasTokenHeader = Boolean(
+          request.headers.get('x-cafedesk-session') || request.headers.get('authorization')
+        );
+        if (hasSessionCookie && !hasTokenHeader) {
+          const secFetchSite = (request.headers.get('sec-fetch-site') || '').toLowerCase();
+          if (secFetchSite === 'cross-site') {
+            return jsonResponse(request, env, { error: 'Origin not allowed.' }, 403);
+          }
+          const referer = request.headers.get('referer');
+          if (referer) {
+            try {
+              const refOrigin = new URL(referer).origin;
+              if (!isAllowedCorsOrigin(refOrigin, request.url, env)) {
+                return jsonResponse(request, env, { error: 'Origin not allowed.' }, 403);
+              }
+            } catch {
+              return jsonResponse(request, env, { error: 'Origin not allowed.' }, 403);
+            }
+          }
+        }
+      }
     }
 
     const secret = getSigningSecret(env);
@@ -1282,6 +1346,16 @@ async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Resp
 
     // Auth: Exchange Supabase JWT for Worker session cookie & token
     if (pathname === '/api/auth/supabase-exchange' && request.method === 'POST') {
+      const ip = getWorkerClientIp(request);
+      const rl = checkWorkerRateLimit(`worker-auth-exchange:${ip}`, 20, 15 * 60 * 1000);
+      if (!rl.allowed) {
+        return jsonResponse(
+          request,
+          env,
+          { error: `Too many sign-in attempts. Please wait ${rl.retryAfterSec} seconds.` },
+          429
+        );
+      }
       const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
       const authHeader = request.headers.get('authorization') || '';
       const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
@@ -1464,13 +1538,24 @@ async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Resp
         );
       }
 
-      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
-      const amount = Math.round(Number(body.amount));
-      if (!Number.isInteger(amount) || amount < 100) {
+      const ip = getWorkerClientIp(request);
+      const rl = checkWorkerRateLimit(`worker-create-order:${resolved.session.sub}:${ip}`, 15, 15 * 60 * 1000);
+      if (!rl.allowed) {
         return jsonResponse(
           request,
           env,
-          { error: 'Minimum order amount is 100 paise (₹1.00).' },
+          { error: `Too many order requests. Retry in ${rl.retryAfterSec} seconds.` },
+          429
+        );
+      }
+
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      const amount = Math.round(Number(body.amount));
+      if (!Number.isInteger(amount) || amount < 100 || amount > 10_000_000) {
+        return jsonResponse(
+          request,
+          env,
+          { error: 'Order amount must be between ₹1.00 and ₹1,00,000.' },
           400
         );
       }
@@ -1588,6 +1673,17 @@ async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Resp
         );
       }
 
+      const ip = getWorkerClientIp(request);
+      const rl = checkWorkerRateLimit(`worker-checkout:${resolved.session.sub}:${ip}`, 20, 15 * 60 * 1000);
+      if (!rl.allowed) {
+        return jsonResponse(
+          request,
+          env,
+          { error: `Too many checkout attempts. Please wait ${rl.retryAfterSec} seconds.` },
+          429
+        );
+      }
+
       const { keyId, keySecret } = getRazorpayCredentials(env);
       if (!keyId || !keySecret) {
         return jsonResponse(
@@ -1664,7 +1760,6 @@ async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Resp
 
       await ensureSupabaseProfileExists(env, resolved.session);
 
-      let paymentRowId = Date.now();
       const paymentInsertRes = await supabaseServiceRest(env, 'payments', {
         method: 'POST',
         headers: { Prefer: 'return=representation' },
@@ -1681,12 +1776,24 @@ async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Resp
         }),
       }).catch(() => null);
 
-      if (paymentInsertRes?.ok) {
-        const inserted = (await paymentInsertRes.json().catch(() => [])) as Array<{ id?: number }>;
-        if (inserted[0]?.id) {
-          paymentRowId = Number(inserted[0].id);
-        }
+      if (!paymentInsertRes?.ok) {
+        return jsonResponse(
+          request,
+          env,
+          { error: 'Could not initialize payment order record. Please try again.' },
+          503
+        );
       }
+      const inserted = (await paymentInsertRes.json().catch(() => [])) as Array<{ id?: number }>;
+      if (!inserted[0]?.id) {
+        return jsonResponse(
+          request,
+          env,
+          { error: 'Could not confirm payment order record. Please try again.' },
+          503
+        );
+      }
+      const paymentRowId = Number(inserted[0].id);
 
       const now = Date.now();
       const durationDays = Math.max(1, targetPlan.interval_days || 30);
@@ -1813,8 +1920,11 @@ async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Resp
         });
       }
 
-      if (!orderMeta && !dbPayment) {
+      if (!dbPayment) {
         return jsonResponse(request, env, { error: 'Payment order not found or expired.' }, 404);
+      }
+      if (orderToken && orderMeta && orderMeta.orderId !== orderId) {
+        return jsonResponse(request, env, { error: 'Payment order mismatch.' }, 400);
       }
 
       // Cryptographic HMAC-SHA256 verification of Razorpay signature
@@ -1825,20 +1935,18 @@ async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Resp
         keySecret
       );
       if (!signatureValid) {
-        if (dbPayment) {
-          await supabaseServiceRest(
-            env,
-            `payments?provider_order_id=eq.${encodeURIComponent(orderId)}&user_id=eq.${encodeURIComponent(resolved.session.sub)}`,
-            {
-              method: 'PATCH',
-              body: JSON.stringify({
-                status: 'failed',
-                failure_reason: 'Invalid Razorpay signature',
-                updated_at: new Date().toISOString(),
-              }),
-            }
-          ).catch(() => {});
-        }
+        await supabaseServiceRest(
+          env,
+          `payments?provider_order_id=eq.${encodeURIComponent(orderId)}&user_id=eq.${encodeURIComponent(resolved.session.sub)}&status=eq.created`,
+          {
+            method: 'PATCH',
+            body: JSON.stringify({
+              status: 'failed',
+              failure_reason: 'Invalid Razorpay signature',
+              updated_at: new Date().toISOString(),
+            }),
+          }
+        ).catch(() => {});
         return jsonResponse(
           request,
           env,
@@ -1847,12 +1955,60 @@ async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Resp
         );
       }
 
-      const planId = (dbPayment ? String(dbPayment.plan_id) : orderMeta!.planId) as PlanTier;
+      const planId = String(dbPayment.plan_id) as PlanTier;
       const plan = plans.find((p) => p.id === planId);
-      const amountInr = dbPayment ? Number(dbPayment.amount_inr) : orderMeta!.amountInr;
-      const receiptNumber = dbPayment ? String(dbPayment.receipt_number) : orderMeta!.receiptNumber;
-      const paymentId = dbPayment ? Number(dbPayment.id) : orderMeta!.paymentId;
+      const amountInr = Number(dbPayment.amount_inr);
+      const receiptNumber = String(dbPayment.receipt_number);
+      const paymentId = Number(dbPayment.id);
       const durationDays = Math.max(1, plan?.interval_days || orderMeta?.durationDays || 30);
+
+      // 1. Atomic single-winner claim on payment record (prevents replay / double extension)
+      const claimRes = await supabaseServiceRest(
+        env,
+        `payments?provider_order_id=eq.${encodeURIComponent(orderId)}&user_id=eq.${encodeURIComponent(resolved.session.sub)}&status=neq.paid`,
+        {
+          method: 'PATCH',
+          headers: { Prefer: 'return=representation' },
+          body: JSON.stringify({
+            status: 'paid',
+            method,
+            provider_payment_id: razorpayPaymentId,
+            failure_reason: '',
+            updated_at: new Date().toISOString(),
+          }),
+        }
+      ).catch(() => null);
+
+      const claimedRows = claimRes?.ok
+        ? ((await claimRes.json().catch(() => [])) as Array<Record<string, unknown>>)
+        : [];
+      if (claimedRows.length === 0) {
+        const { subscription } = await fetchUserSubscriptionFromSupabase(
+          env,
+          resolved.session,
+          resolved.bearerToken,
+          plans
+        );
+        return jsonResponse(request, env, {
+          ok: true,
+          authenticated: true,
+          user: buildWorkerUserProfile(resolved.session),
+          subscription,
+          savedCafes: [],
+          collections: [],
+          csrfToken: randomHex(16),
+          payment: {
+            id: paymentId,
+            receipt_number: receiptNumber,
+            plan_id: planId,
+            amount_inr: amountInr,
+            method: String(dbPayment.method || method),
+            provider_payment_id: String(dbPayment.provider_payment_id || razorpayPaymentId),
+            status: 'paid',
+            created_at: new Date(String(dbPayment.created_at)).getTime() || Date.now(),
+          },
+        });
+      }
 
       const { subscription: currentSub } = await fetchUserSubscriptionFromSupabase(
         env,
@@ -1871,25 +2027,7 @@ async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Resp
           : now;
       const nextExpiresAt = baseTime + durationDays * 24 * 60 * 60 * 1000;
 
-      // 1. Update payment row to paid
-      if (dbPayment) {
-        await supabaseServiceRest(
-          env,
-          `payments?provider_order_id=eq.${encodeURIComponent(orderId)}&user_id=eq.${encodeURIComponent(resolved.session.sub)}`,
-          {
-            method: 'PATCH',
-            body: JSON.stringify({
-              status: 'paid',
-              method,
-              provider_payment_id: razorpayPaymentId,
-              failure_reason: '',
-              updated_at: new Date().toISOString(),
-            }),
-          }
-        ).catch(() => {});
-      }
-
-      // 2. Activate subscription ONLY after verified Razorpay signature
+      // 2. Activate subscription ONLY after atomic payment claim
       const subUpsertRes = await supabaseServiceRest(
         env,
         'user_subscriptions?on_conflict=user_id',
@@ -1914,12 +2052,11 @@ async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Resp
       );
 
       if (!subUpsertRes || !subUpsertRes.ok) {
-        const errText = subUpsertRes ? await subUpsertRes.text().catch(() => '') : '';
         return jsonResponse(
           request,
           env,
           {
-            error: `Payment verified, but failed to activate subscription in Supabase (${subUpsertRes?.status ?? 500}): ${cleanStr(errText, 160)}`,
+            error: 'Payment verified, but failed to activate subscription. Please contact support.',
           },
           500
         );
@@ -2019,6 +2156,162 @@ async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Resp
       }
 
       return jsonResponse(request, env, { ok: true, message: reason });
+    }
+
+    // Subscription Billing 3b: Server-to-Server Razorpay Webhook
+    if (pathname === '/api/billing/webhook/razorpay' && request.method === 'POST') {
+      const webhookSecret = (env.RAZORPAY_WEBHOOK_SECRET || '').trim();
+      if (!webhookSecret) {
+        return jsonResponse(request, env, { error: 'Webhook secret not configured.' }, 503);
+      }
+      const signature = cleanStr(request.headers.get('x-razorpay-signature'), 256);
+      const rawBody = await request.text();
+      if (!(await verifyRazorpayWebhookSignature(rawBody, signature, webhookSecret))) {
+        return jsonResponse(request, env, { error: 'Invalid webhook signature.' }, 400);
+      }
+
+      let body: {
+        event?: string;
+        payload?: {
+          payment?: { entity?: Record<string, unknown> };
+          order?: { entity?: Record<string, unknown> };
+        };
+      } = {};
+      try {
+        body = JSON.parse(rawBody) as typeof body;
+      } catch {
+        return jsonResponse(request, env, { error: 'Invalid JSON payload.' }, 400);
+      }
+
+      const event = cleanStr(body.event, 80);
+      if (event !== 'payment.captured' && event !== 'order.paid' && event !== 'payment.failed') {
+        return jsonResponse(request, env, { ok: true, ignored: true });
+      }
+
+      const paymentEntity = body.payload?.payment?.entity;
+      const orderEntity = body.payload?.order?.entity;
+      const orderId = cleanStr(paymentEntity?.order_id || orderEntity?.id, 120);
+      const razorpayPaymentId = cleanStr(paymentEntity?.id, 120);
+      if (!orderId) {
+        return jsonResponse(request, env, { error: 'Missing order_id in webhook.' }, 400);
+      }
+
+      const lookupRes = await supabaseServiceRest(
+        env,
+        `payments?provider_order_id=eq.${encodeURIComponent(orderId)}&select=*`
+      ).catch(() => null);
+      const rows = lookupRes?.ok
+        ? ((await lookupRes.json().catch(() => [])) as Array<Record<string, unknown>>)
+        : [];
+      const dbPayment = rows[0];
+      if (!dbPayment) {
+        return jsonResponse(request, env, { ok: true, unknownOrder: true });
+      }
+
+      if (event === 'payment.failed') {
+        await supabaseServiceRest(
+          env,
+          `payments?id=eq.${encodeURIComponent(String(dbPayment.id))}&status=eq.created`,
+          {
+            method: 'PATCH',
+            body: JSON.stringify({
+              status: 'failed',
+              failure_reason: cleanStr(paymentEntity?.error_description || 'Payment failed', 240),
+              updated_at: new Date().toISOString(),
+            }),
+          }
+        ).catch(() => {});
+        return jsonResponse(request, env, { ok: true });
+      }
+
+      const expectedPaise = Math.round(Number(dbPayment.amount_inr || 0) * 100);
+      const actualPaise = Number(paymentEntity?.amount ?? orderEntity?.amount_paid ?? expectedPaise);
+      if (expectedPaise > 0 && Number.isFinite(actualPaise) && actualPaise < expectedPaise) {
+        return jsonResponse(request, env, { error: 'Paid amount mismatch.' }, 400);
+      }
+
+      const methodRaw = cleanStr(paymentEntity?.method || dbPayment.method, 20).toLowerCase();
+      const method = methodRaw === 'card' || methodRaw === 'netbanking' || methodRaw === 'upi' ? methodRaw : 'upi';
+
+      const claimRes = await supabaseServiceRest(
+        env,
+        `payments?id=eq.${encodeURIComponent(String(dbPayment.id))}&status=neq.paid`,
+        {
+          method: 'PATCH',
+          headers: { Prefer: 'return=representation' },
+          body: JSON.stringify({
+            status: 'paid',
+            method,
+            provider_payment_id: razorpayPaymentId || String(dbPayment.provider_payment_id || ''),
+            failure_reason: '',
+            updated_at: new Date().toISOString(),
+          }),
+        }
+      ).catch(() => null);
+
+      const claimed = claimRes?.ok
+        ? ((await claimRes.json().catch(() => [])) as Array<Record<string, unknown>>)
+        : [];
+      if (claimed.length === 0) {
+        return jsonResponse(request, env, { ok: true, idempotent: true });
+      }
+
+      const userId = String(dbPayment.user_id || '');
+      const planId = String(dbPayment.plan_id || 'plus') as PlanTier;
+      const plans = await fetchPlansFromSupabaseOrDefault(env);
+      const plan = plans.find((p) => p.id === planId);
+      const durationDays = Math.max(1, plan?.interval_days || 30);
+
+      const existingSubRes = await supabaseServiceRest(
+        env,
+        `user_subscriptions?user_id=eq.${encodeURIComponent(userId)}&select=*`
+      ).catch(() => null);
+      const existingSubs = existingSubRes?.ok
+        ? ((await existingSubRes.json().catch(() => [])) as Array<Record<string, unknown>>)
+        : [];
+      const currentSub = existingSubs[0] ? mapSupabaseSubRow(existingSubs[0], plans) : null;
+
+      const now = Date.now();
+      const baseTime =
+        currentSub?.effective_active &&
+        currentSub.plan_id === planId &&
+        currentSub.expires_at &&
+        currentSub.expires_at > now
+          ? currentSub.expires_at
+          : now;
+      const nextExpiresAt = baseTime + durationDays * 24 * 60 * 60 * 1000;
+
+      await supabaseServiceRest(env, 'user_subscriptions?on_conflict=user_id', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates' },
+        body: JSON.stringify({
+          user_id: userId,
+          plan_id: planId,
+          subscribed_price_inr: Number(dbPayment.amount_inr),
+          status: 'active',
+          started_at: new Date(now).toISOString(),
+          expires_at: new Date(nextExpiresAt).toISOString(),
+          auto_renew: true,
+          cancelled_at: null,
+          expired_at: null,
+          expired_from_plan: '',
+          suspended_at: null,
+          updated_at: new Date().toISOString(),
+        }),
+      }).catch(() => {});
+
+      await supabaseServiceRest(env, 'subscription_history', {
+        method: 'POST',
+        body: JSON.stringify({
+          user_id: userId,
+          action: currentSub?.plan_id === planId ? 'renewed' : 'upgraded',
+          from_plan: currentSub?.plan_id || 'free',
+          to_plan: planId,
+          note: `Webhook verified ₹${Number(dbPayment.amount_inr)} Razorpay payment (${method.toUpperCase()}) · Receipt ${String(dbPayment.receipt_number)}`,
+        }),
+      }).catch(() => {});
+
+      return jsonResponse(request, env, { ok: true });
     }
 
     // Subscription Billing 4: Payment & Subscription History
@@ -2292,8 +2585,15 @@ async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Resp
           { redirect: 'follow' }
         );
         if (!upstream.ok) return new Response('Photo unavailable', { status: upstream.status });
+        const rawType = (upstream.headers.get('content-type') || 'image/jpeg')
+          .split(';')[0]
+          .trim()
+          .toLowerCase();
+        if (!rawType.startsWith('image/') || rawType === 'image/svg+xml') {
+          return new Response('Unsupported photo format', { status: 502 });
+        }
         const headers = new Headers();
-        headers.set('Content-Type', upstream.headers.get('content-type') || 'image/jpeg');
+        headers.set('Content-Type', rawType);
         headers.set('Cache-Control', 'public, max-age=86400');
         applySecurityHeaders(headers, isHttps);
         return new Response(upstream.body, { status: 200, headers });
@@ -2356,10 +2656,10 @@ async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Resp
           lng: loc.longitude,
           rating: typeof raw.rating === 'number' ? Math.round(raw.rating * 10) / 10 : null,
           ratingCount: typeof raw.userRatingCount === 'number' ? raw.userRatingCount : null,
-          websiteUrl: String(raw.websiteUri || ''),
+          websiteUrl: sanitizeSafeHttpUrl(raw.websiteUri),
           mapLink: directionsUrl,
-          viewMapUrl: String(raw.googleMapsUri || ''),
-          phone: String(raw.nationalPhoneNumber || ''),
+          viewMapUrl: sanitizeSafeHttpUrl(raw.googleMapsUri),
+          phone: cleanStr(raw.nationalPhoneNumber, 40),
           photos,
           openingHours: Array.isArray(opening) ? opening : [],
           priceLevelLabel: '',
@@ -2606,6 +2906,16 @@ async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Resp
 
     // Suggest a missing Bengaluru locality
     if (pathname === '/api/localities/suggest' && request.method === 'POST') {
+      const ip = getWorkerClientIp(request);
+      const rl = checkWorkerRateLimit(`worker-loc-suggest:${ip}`, 8, 60 * 60 * 1000);
+      if (!rl.allowed) {
+        return jsonResponse(
+          request,
+          env,
+          { error: `Too many locality suggestions. Try again in ${rl.retryAfterSec} seconds.` },
+          429
+        );
+      }
       const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
       const name = cleanStr(body.name, 80);
       if (!name || name.length < 2) {
@@ -2712,9 +3022,9 @@ async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Resp
                   city: 'Bengaluru',
                   area: locality.name,
                   address,
-                  phone: String(raw.nationalPhoneNumber || ''),
+                  phone: cleanStr(raw.nationalPhoneNumber, 40),
                   map_link: `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${name}, ${address}`)}&destination_place_id=${encodeURIComponent(pid)}`,
-                  website_url: String(raw.websiteUri || ''),
+                  website_url: sanitizeSafeHttpUrl(raw.websiteUri),
                   menu_url: '',
                   instagram_url: '',
                   place_id: pid,
@@ -3093,5 +3403,5 @@ async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Resp
       return adminOrBootstrapResponse;
     }
 
-    return jsonResponse(request, env, { error: `API route not found: ${pathname}` }, 404);
+    return jsonResponse(request, env, { error: 'API route not found.' }, 404);
 }

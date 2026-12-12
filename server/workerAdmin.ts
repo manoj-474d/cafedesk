@@ -740,6 +740,321 @@ async function setCmsKvValue(
   return Boolean(res?.ok);
 }
 
+function sanitizeWorkerLink(raw: unknown, allowRelative = true, maxLen = 500): string {
+  const s = String(raw ?? '').replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, maxLen);
+  if (!s) return '';
+  if (allowRelative && s.startsWith('/') && !s.startsWith('//')) return s;
+  try {
+    const parsed = new URL(s);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+  } catch {
+    // ignore unsafe URL
+  }
+  return '';
+}
+
+function sanitizeWorkerSettingsPatch(
+  defaults: SiteSettings,
+  existing: Partial<SiteSettings>,
+  body: Record<string, unknown>,
+  cleanStr: (val: unknown, maxLen?: number) => string
+): SiteSettings {
+  const next: SiteSettings = {
+    ...defaults,
+    ...existing,
+    bookings_enabled: false,
+    notify_new_booking: false,
+  };
+
+  const strKeys: Array<[keyof SiteSettings, number]> = [
+    ['brand_name', 120],
+    ['brand_tagline', 220],
+    ['accent_color', 24],
+    ['business_legal_name', 160],
+    ['business_city', 80],
+    ['business_address', 240],
+    ['footer_copyright', 240],
+    ['analytics_id', 80],
+    ['contact_email', 160],
+    ['contact_phone', 40],
+    ['whatsapp_number', 40],
+    ['whatsapp_display', 40],
+    ['instagram_handle', 80],
+    ['hero_kicker', 140],
+    ['hero_tagline', 200],
+    ['hero_subtitle', 400],
+    ['hero_cta_primary_label', 60],
+    ['hero_cta_secondary_label', 60],
+    ['hero_cta_tertiary_label', 60],
+    ['banner_text', 260],
+    ['banner_cta_label', 60],
+    ['banner_start_at', 40],
+    ['banner_end_at', 40],
+    ['cafe_of_the_day_slug', 120],
+    ['pricing_headline', 200],
+    ['pricing_subtitle', 320],
+    ['about_heading', 240],
+    ['about_lead', 600],
+    ['about_story', 2400],
+    ['services_heading', 240],
+    ['services_subtitle', 500],
+    ['contact_heading', 200],
+    ['contact_subtitle', 400],
+    ['contact_hours', 120],
+    ['seo_home_title', 180],
+    ['seo_home_description', 340],
+    ['seo_locations_title', 180],
+    ['seo_locations_description', 340],
+    ['seo_about_title', 180],
+    ['seo_about_description', 340],
+    ['seo_contact_title', 180],
+    ['seo_contact_description', 340],
+    ['google_site_verification', 120],
+    ['currency_code', 10],
+    ['currency_symbol', 8],
+    ['booking_policy_note', 400],
+    ['notification_email', 160],
+  ];
+
+  for (const [k, maxLen] of strKeys) {
+    if (body[k] !== undefined) {
+      (next as unknown as Record<string, unknown>)[k] = cleanStr(body[k], maxLen);
+    }
+  }
+
+  const urlKeys: Array<[keyof SiteSettings, boolean]> = [
+    ['logo_url', true],
+    ['favicon_url', true],
+    ['instagram_url', false],
+    ['twitter_url', false],
+    ['linkedin_url', false],
+    ['hero_image_url', true],
+    ['hero_bg_image_url', true],
+    ['hero_cta_primary_link', true],
+    ['hero_cta_secondary_link', true],
+    ['hero_cta_tertiary_link', true],
+    ['banner_link', true],
+    ['about_image_url', true],
+    ['services_image_url', true],
+    ['contact_map_url', false],
+    ['seo_og_image', true],
+  ];
+
+  for (const [k, allowRel] of urlKeys) {
+    if (body[k] !== undefined) {
+      const cleaned = sanitizeWorkerLink(body[k], allowRel);
+      if (cleaned || body[k] === '') {
+        (next as unknown as Record<string, unknown>)[k] = cleaned;
+      }
+    }
+  }
+
+  const boolKeys: Array<keyof SiteSettings> = [
+    'banner_enabled',
+    'seo_allow_indexing',
+    'notify_new_customer',
+    'notify_new_payment',
+    'notify_new_suggestion',
+  ];
+  for (const k of boolKeys) {
+    if (body[k] !== undefined) {
+      (next as unknown as Record<string, unknown>)[k] = Boolean(body[k]);
+    }
+  }
+
+  if (Array.isArray(body.homepage_sections)) {
+    const validKeys = new Set(defaults.homepage_sections.map((s) => s.key));
+    next.homepage_sections = body.homepage_sections
+      .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object' && validKeys.has(String((s as Record<string, unknown>).key) as never)))
+      .slice(0, 12)
+      .map((s, idx) => ({
+        key: String(s.key) as SiteSettings['homepage_sections'][number]['key'],
+        label: cleanStr(s.label, 80) || String(s.key),
+        visible: s.visible !== false,
+        order: Number.isFinite(Number(s.order)) ? Number(s.order) : idx + 1,
+      }));
+  }
+
+  if (Array.isArray(body.announcements)) {
+    next.announcements = body.announcements
+      .filter((a): a is Record<string, unknown> => Boolean(a && typeof a === 'object'))
+      .slice(0, 15)
+      .map((a, idx) => ({
+        id: cleanStr(a.id, 60) || `ann-${idx + 1}`,
+        title: cleanStr(a.title, 120),
+        detail: cleanStr(a.detail, 300),
+        badge: cleanStr(a.badge, 40),
+        link: sanitizeWorkerLink(a.link, true) || '/discover',
+        active: a.active !== false,
+      }));
+  }
+
+  if (body.access_control && typeof body.access_control === 'object') {
+    const ac = body.access_control as Record<string, unknown>;
+    const curAc = next.access_control;
+    const rawSections = (ac.sections && typeof ac.sections === 'object' ? ac.sections : {}) as Record<string, unknown>;
+    next.access_control = {
+      default_rule: ac.default_rule === 'free_public' ? 'free_public' : 'subscription_required',
+      sections: {
+        wifi_details: rawSections.wifi_details === 'public' ? 'public' : (curAc?.sections.wifi_details ?? 'subscription'),
+        power_sockets: rawSections.power_sockets === 'public' ? 'public' : (curAc?.sections.power_sockets ?? 'subscription'),
+        workspace_details: rawSections.workspace_details === 'public' ? 'public' : (curAc?.sections.workspace_details ?? 'subscription'),
+        food_menu: rawSections.food_menu === 'subscription' ? 'subscription' : 'public',
+        menu_pricing: rawSections.menu_pricing === 'public' ? 'public' : (curAc?.sections.menu_pricing ?? 'subscription'),
+        amenities: rawSections.amenities === 'public' ? 'public' : (curAc?.sections.amenities ?? 'subscription'),
+        subscriber_benefits: rawSections.subscriber_benefits === 'public' ? 'public' : (curAc?.sections.subscriber_benefits ?? 'subscription'),
+        booking: 'subscription',
+      },
+      free_cafe_preview_note: cleanStr(ac.free_cafe_preview_note, 300) || curAc?.free_cafe_preview_note || '',
+    };
+  }
+
+  if (body.referral_policy && typeof body.referral_policy === 'object') {
+    const rp = body.referral_policy as Record<string, unknown>;
+    next.referral_policy = {
+      enabled: rp.enabled !== false,
+      referrer_points: Math.min(500, Math.max(0, Math.round(Number(rp.referrer_points ?? 50)))),
+      referee_points: Math.min(500, Math.max(0, Math.round(Number(rp.referee_points ?? 25)))),
+      headline: cleanStr(rp.headline, 140) || 'Invite friends to CafeDesk Bengaluru',
+      description: cleanStr(rp.description, 320),
+    };
+  }
+
+  next.bookings_enabled = false;
+  next.notify_new_booking = false;
+  return next;
+}
+
+function sanitizeWorkerCafePayload(
+  base: LocationItem,
+  body: Record<string, unknown>,
+  idOverride: string,
+  cleanStr: (val: unknown, maxLen?: number) => string
+): LocationItem {
+  const amenity = (val: unknown, fallback: LocationItem['wifi_available']): LocationItem['wifi_available'] =>
+    val === 'yes' || val === 'no' || val === 'unknown' ? val : fallback;
+
+  const sanitizePhotos = (arr: unknown, limit = 12): string[] | undefined =>
+    Array.isArray(arr)
+      ? arr
+          .slice(0, limit)
+          .map((u) => sanitizeWorkerLink(u, true, 600))
+          .filter(Boolean)
+      : undefined;
+
+  const sanitizeStrArr = (arr: unknown, maxLen = 80, limit = 20): string[] | undefined =>
+    Array.isArray(arr)
+      ? arr
+          .slice(0, limit)
+          .map((x) => cleanStr(x, maxLen))
+          .filter(Boolean)
+      : undefined;
+
+  const next: LocationItem = {
+    ...base,
+    id: idOverride,
+    slug: cleanStr(body.slug, 80) || base.slug || idOverride,
+    updated_at: Date.now(),
+  };
+
+  if (body.name !== undefined) next.name = cleanStr(body.name, 140) || next.name;
+  if (body.category !== undefined) next.category = cleanStr(body.category, 60);
+  if (body.city !== undefined) next.city = cleanStr(body.city, 80) || 'Bengaluru';
+  if (body.area !== undefined) next.area = cleanStr(body.area, 120) || 'Bengaluru';
+  if (body.address !== undefined) next.address = cleanStr(body.address, 260);
+  if (body.phone !== undefined) next.phone = cleanStr(body.phone, 40);
+  if (body.map_link !== undefined) next.map_link = sanitizeWorkerLink(body.map_link, false, 600) || next.map_link;
+  if (body.website_url !== undefined) next.website_url = sanitizeWorkerLink(body.website_url, false, 400);
+  if (body.menu_url !== undefined) next.menu_url = sanitizeWorkerLink(body.menu_url, false, 400);
+  if (body.instagram_url !== undefined) next.instagram_url = sanitizeWorkerLink(body.instagram_url, false, 400);
+  if (body.other_social_links !== undefined) next.other_social_links = cleanStr(body.other_social_links, 400);
+  if (body.place_id !== undefined) next.place_id = cleanStr(body.place_id, 140);
+  if (body.lat !== undefined) next.lat = body.lat === null ? null : (Number.isFinite(Number(body.lat)) ? Number(body.lat) : next.lat);
+  if (body.lng !== undefined) next.lng = body.lng === null ? null : (Number.isFinite(Number(body.lng)) ? Number(body.lng) : next.lng);
+  if (body.timings !== undefined) next.timings = cleanStr(body.timings, 160);
+  if (body.description !== undefined) next.description = cleanStr(body.description, 1600);
+
+  const photos = sanitizePhotos(body.photos);
+  if (photos !== undefined) next.photos = photos;
+  const intPhotos = sanitizePhotos(body.interior_photos);
+  if (intPhotos !== undefined) next.interior_photos = intPhotos;
+  const extPhotos = sanitizePhotos(body.exterior_photos);
+  if (extPhotos !== undefined) next.exterior_photos = extPhotos;
+  if (body.photos_approved !== undefined) next.photos_approved = Boolean(body.photos_approved);
+
+  next.wifi_available = amenity(body.wifi_available, next.wifi_available);
+  if (body.wifi_mbps !== undefined) next.wifi_mbps = body.wifi_mbps === null ? null : Math.max(0, Math.min(10000, Math.round(Number(body.wifi_mbps) || 0)));
+  if (body.wifi_password !== undefined) next.wifi_password = cleanStr(body.wifi_password, 120);
+  next.charging_sockets = amenity(body.charging_sockets, next.charging_sockets);
+  if (body.sockets_count !== undefined) next.sockets_count = body.sockets_count === null ? null : Math.max(0, Math.min(500, Math.round(Number(body.sockets_count) || 0)));
+  if (body.sockets_claimed !== undefined) next.sockets_claimed = Boolean(body.sockets_claimed);
+  next.comfortable_seating = amenity(body.comfortable_seating, next.comfortable_seating);
+  if (body.seating_info !== undefined) next.seating_info = cleanStr(body.seating_info, 260);
+  if (body.ambience !== undefined) next.ambience = cleanStr(body.ambience, 260);
+  if (body.outdoor_seating !== undefined) next.outdoor_seating = amenity(body.outdoor_seating, 'unknown');
+  if (body.family_friendly !== undefined) next.family_friendly = amenity(body.family_friendly, 'unknown');
+  next.suitable_for_studying = amenity(body.suitable_for_studying, next.suitable_for_studying);
+  next.suitable_for_working = amenity(body.suitable_for_working, next.suitable_for_working);
+  if (body.noise_level !== undefined) {
+    const nl = Number(body.noise_level);
+    next.noise_level = nl >= 1 && nl <= 5 ? (Math.round(nl) as 1 | 2 | 3 | 4 | 5) : null;
+  }
+  if (body.avg_cost_per_person !== undefined) {
+    next.avg_cost_per_person = body.avg_cost_per_person === null ? null : Math.max(0, Math.min(50000, Math.round(Number(body.avg_cost_per_person) || 0)));
+  }
+  if (body.price_range !== undefined) next.price_range = cleanStr(body.price_range, 60);
+  if (body.coffee_price !== undefined) next.coffee_price = body.coffee_price === null ? null : cleanStr(body.coffee_price, 60);
+  if (body.tea_price !== undefined) next.tea_price = body.tea_price === null ? null : cleanStr(body.tea_price, 60);
+  if (body.snacks_price !== undefined) next.snacks_price = body.snacks_price === null ? null : cleanStr(body.snacks_price, 60);
+  if (body.desserts_price !== undefined) next.desserts_price = body.desserts_price === null ? null : cleanStr(body.desserts_price, 60);
+  if (body.meals_price !== undefined) next.meals_price = body.meals_price === null ? null : cleanStr(body.meals_price, 60);
+
+  const popular = sanitizeStrArr(body.popular_items, 100, 30);
+  if (popular !== undefined) next.popular_items = popular;
+  const facilities = sanitizeStrArr(body.facilities, 80, 25);
+  if (facilities !== undefined) next.facilities = facilities;
+  const offers = sanitizeStrArr(body.offers, 140, 15);
+  if (offers !== undefined) next.offers = offers;
+  const subBenefits = sanitizeStrArr(body.subscriber_benefits, 140, 15);
+  if (subBenefits !== undefined) next.subscriber_benefits = subBenefits;
+  const bestFor = sanitizeStrArr(body.best_for, 80, 15);
+  if (bestFor !== undefined) next.best_for = bestFor;
+  const claims = sanitizeStrArr(body.claims, 180, 15);
+  if (claims !== undefined) next.claims = claims;
+
+  if (Array.isArray(body.menu_services)) {
+    next.menu_services = body.menu_services
+      .filter((m): m is Record<string, unknown> => Boolean(m && typeof m === 'object'))
+      .slice(0, 60)
+      .map((m) => ({
+        name: cleanStr(m.name, 100),
+        price: cleanStr(m.price, 40),
+        category: cleanStr(m.category, 60),
+        description: cleanStr(m.description, 220),
+      }))
+      .filter((m) => m.name);
+  }
+
+  if (body.verdict !== undefined) next.verdict = cleanStr(body.verdict, 320);
+  if (body.avoid_if !== undefined) next.avoid_if = body.avoid_if === null ? null : cleanStr(body.avoid_if, 240);
+  if (body.student_discount !== undefined) next.student_discount = body.student_discount === null ? null : cleanStr(body.student_discount, 160);
+  if (body.verified !== undefined) next.verified = Boolean(body.verified);
+  if (body.wifi_verified !== undefined) next.wifi_verified = Boolean(body.wifi_verified);
+  if (body.sockets_verified !== undefined) next.sockets_verified = Boolean(body.sockets_verified);
+  if (body.featured !== undefined) next.featured = Boolean(body.featured);
+  if (body.published !== undefined) next.published = Boolean(body.published);
+  if (body.laptop_friendly !== undefined) next.laptop_friendly = Boolean(body.laptop_friendly);
+  if (body.display_order !== undefined && Number.isFinite(Number(body.display_order))) {
+    next.display_order = Math.round(Number(body.display_order));
+  }
+  if (body.source_name !== undefined) next.source_name = cleanStr(body.source_name, 120);
+  if (body.source_url !== undefined) next.source_url = sanitizeWorkerLink(body.source_url, false, 400);
+
+  return next;
+}
+
 export async function getWorkerCatalogAndSettings<TEnv extends AdminWorkerEnv>(
   env: TEnv,
   rawBridge: WorkerHelperBridge<TEnv>
@@ -1792,10 +2107,10 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
     if (!isFullAdminRole(currentAdmin.role)) {
       return bridge.jsonResponse(request, env, { error: 'Only full administrators can update site settings.' }, 403);
     }
-    const body = (await request.json().catch(() => ({}))) as Partial<SiteSettings>;
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
     const defaults = buildWorkerFallbackSettings();
     const existing = await getCmsKvValue<Partial<SiteSettings>>(env, bridge, 'site_settings', {});
-    const merged: SiteSettings = { ...defaults, ...existing, ...body, bookings_enabled: false, notify_new_booking: false };
+    const merged = sanitizeWorkerSettingsPatch(defaults, existing, body, bridge.cleanStr);
     const saved = await setCmsKvValue(env, bridge, 'site_settings', merged);
     if (!saved) {
       return bridge.jsonResponse(
@@ -2171,12 +2486,13 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
     const existing = await getCmsKvValue<NavigationItem[]>(env, bridge, 'navigation_items', []);
     const nextId = existing.reduce((max, it) => Math.max(max, Number(it.id || 0)), 0) + 1;
+    const safeNavUrl = sanitizeWorkerLink(body.url, true, 300) || '/';
     const created: NavigationItem = {
       id: nextId,
       location: body.location === 'footer' ? 'footer' : 'header',
       label: bridge.cleanStr(body.label, 80) || 'Link',
-      url: bridge.cleanStr(body.url, 300) || '/',
-      sort_order: Number(body.sort_order ?? nextId),
+      url: safeNavUrl,
+      sort_order: Number.isFinite(Number(body.sort_order)) ? Number(body.sort_order) : nextId,
       visible: body.visible !== false,
       is_external: Boolean(body.is_external),
     };
@@ -2203,8 +2519,20 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
       await recordWorkerActivity(env, bridge, currentAdmin.username, 'Deleted navigation link', `#${id}`);
       return bridge.jsonResponse(request, env, { ok: true });
     }
-    const body = (await request.json().catch(() => ({}))) as Partial<NavigationItem>;
-    const next = existing.map((i) => (i.id === id ? { ...i, ...body, id } : i));
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const next = existing.map((i) => {
+      if (i.id !== id) return i;
+      const candidateUrl = body.url !== undefined ? sanitizeWorkerLink(body.url, true, 300) || i.url : i.url;
+      return {
+        id,
+        location: (body.location === 'footer' ? 'footer' : body.location === 'header' ? 'header' : i.location) as NavigationItem['location'],
+        label: body.label !== undefined ? (bridge.cleanStr(body.label, 80) || i.label) : i.label,
+        url: candidateUrl,
+        sort_order: body.sort_order !== undefined && Number.isFinite(Number(body.sort_order)) ? Number(body.sort_order) : i.sort_order,
+        visible: body.visible !== undefined ? Boolean(body.visible) : i.visible,
+        is_external: body.is_external !== undefined ? Boolean(body.is_external) : i.is_external,
+      };
+    });
     const saved = await setCmsKvValue(env, bridge, 'navigation_items', next);
     if (!saved) {
       return bridge.jsonResponse(request, env, { error: 'Unable to update navigation item.' }, 503);
@@ -2214,16 +2542,11 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
   }
 
   if (pathname === '/api/admin/cafes' && request.method === 'POST') {
-    const body = (await request.json().catch(() => ({}))) as Partial<LocationItem>;
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
     const existing = await getCmsKvValue<LocationItem[] | null>(env, bridge, 'cafes_catalog', null) ?? buildDefaultWorkerLocations();
     const id = bridge.cleanStr(body.id || body.slug || `cafe-${bridge.randomHex(3)}`, 80);
-    const created: LocationItem = {
-      ...buildDefaultWorkerLocations()[0],
-      ...body,
-      id,
-      slug: id,
-      updated_at: Date.now(),
-    };
+    const created = sanitizeWorkerCafePayload(buildDefaultWorkerLocations()[0], body, id, bridge.cleanStr);
+    created.slug = id;
     const saved = await setCmsKvValue(env, bridge, 'cafes_catalog', [created, ...existing]);
     if (!saved) {
       return bridge.jsonResponse(request, env, { error: 'Could not save cafe right now.' }, 503);
@@ -2248,8 +2571,8 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
       await recordWorkerActivity(env, bridge, currentAdmin.username, 'Deleted cafe listing', cafeId);
       return bridge.jsonResponse(request, env, { ok: true });
     }
-    const body = (await request.json().catch(() => ({}))) as Partial<LocationItem>;
-    const next = existing.map((c) => (c.id === cafeId ? { ...c, ...body, id: cafeId, updated_at: Date.now() } : c));
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const next = existing.map((c) => (c.id === cafeId ? sanitizeWorkerCafePayload(c, body, cafeId, bridge.cleanStr) : c));
     const saved = await setCmsKvValue(env, bridge, 'cafes_catalog', next);
     if (!saved) {
       return bridge.jsonResponse(request, env, { error: 'Could not update cafe right now.' }, 503);
@@ -2502,7 +2825,7 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
     request,
     env,
     {
-      error: `This admin action (${pathname}) is not supported in the current deployment.`,
+      error: 'This admin action is not supported in the current deployment.',
     },
     501
   );

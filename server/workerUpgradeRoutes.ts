@@ -38,6 +38,80 @@ export interface UpgradeWorkerBridge<EnvType extends UpgradeWorkerEnv> {
   ) => Promise<{ ok: true; username: string } | { ok: false; response: Response }>;
 }
 
+const askEdgeBuckets = new Map<string, number[]>();
+
+function checkAskRateLimit(key: string, maxAttempts: number, windowMs: number): number | null {
+  const now = Date.now();
+  const list = (askEdgeBuckets.get(key) ?? []).filter((t) => now - t < windowMs);
+  if (list.length >= maxAttempts) {
+    const oldest = list[0] ?? now;
+    askEdgeBuckets.set(key, list);
+    return Math.max(1, Math.ceil((oldest + windowMs - now) / 1000));
+  }
+  list.push(now);
+  askEdgeBuckets.set(key, list);
+  if (askEdgeBuckets.size > 2000) {
+    const first = askEdgeBuckets.keys().next().value;
+    if (first) askEdgeBuckets.delete(first);
+  }
+  return null;
+}
+
+function sanitizeSnapshotUrl(raw: unknown, allowRelative = false): string {
+  const s = String(raw ?? '').replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, 500);
+  if (!s) return '';
+  if (allowRelative && s.startsWith('/') && !s.startsWith('//')) return s;
+  try {
+    const u = new URL(s);
+    if (u.protocol === 'https:' || u.protocol === 'http:') return u.toString();
+  } catch {
+    // ignore malformed
+  }
+  return '';
+}
+
+function sanitizeWorkerCafeSnapshot(
+  raw: Record<string, unknown>,
+  cafeKey: string,
+  cafeName: string,
+  cleanStr: (val: unknown, maxLen: number) => string
+): Record<string, unknown> {
+  const area = cleanStr(raw.area, 120) || 'Bengaluru';
+  const address = cleanStr(raw.address, 260);
+  const name = cleanStr(raw.name, 140) || cafeName;
+  const mapLink =
+    sanitizeSnapshotUrl(raw.map_link) ||
+    `https://maps.google.com/?q=${encodeURIComponent(`${name}, ${area}, Bengaluru`)}`;
+  const photo = sanitizeSnapshotUrl(raw.photo, true);
+  const websiteUrl = sanitizeSnapshotUrl(raw.website_url, false);
+  const slug = cleanStr(raw.slug, 140);
+  const placeId = cleanStr(raw.place_id, 140);
+
+  return {
+    key: cleanStr(raw.key, 160) || cafeKey,
+    source: raw.source === 'google' ? 'google' : 'curated',
+    name,
+    area,
+    address,
+    ...(slug ? { slug } : {}),
+    ...(placeId ? { place_id: placeId } : {}),
+    ...(photo ? { photo } : {}),
+    map_link: mapLink,
+    ...(websiteUrl ? { website_url: websiteUrl } : {}),
+    ...(typeof raw.rating === 'number' && Number.isFinite(raw.rating)
+      ? { rating: Math.min(5, Math.max(0, Math.round(raw.rating * 10) / 10)) }
+      : {}),
+    ...(typeof raw.avg_cost_per_person === 'number' && Number.isFinite(raw.avg_cost_per_person)
+      ? { avg_cost_per_person: Math.min(50000, Math.max(0, Math.round(raw.avg_cost_per_person))) }
+      : {}),
+    wifi_available:
+      raw.wifi_available === 'yes' || raw.wifi_available === 'no' ? raw.wifi_available : 'unknown',
+    ...(typeof raw.wifi_mbps === 'number' && Number.isFinite(raw.wifi_mbps)
+      ? { wifi_mbps: Math.min(10000, Math.max(0, Math.round(raw.wifi_mbps))) }
+      : {}),
+  };
+}
+
 function scoreWorkerCafeForQuestion(cafe: LocationItem, questionLower: string): number {
   let score = 0;
   const area = cafe.area.toLowerCase();
@@ -162,6 +236,21 @@ export async function handleWorkerUpgradeRoutes<EnvType extends UpgradeWorkerEnv
 
   // 1. POST /api/ask-cafedesk (Gemini REST API via server-only GEMINI_API_KEY)
   if (pathname === '/api/ask-cafedesk' && request.method === 'POST') {
+    const clientIp = (
+      request.headers.get('cf-connecting-ip') ||
+      request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+      'unknown'
+    ).slice(0, 64);
+    const retryAfter = checkAskRateLimit(`ask-edge:${clientIp}`, 15, 10 * 60 * 1000);
+    if (retryAfter !== null) {
+      return bridge.jsonResponse(
+        request,
+        env,
+        { error: `Too many AI requests right now. Please wait ${retryAfter} seconds.` },
+        429
+      );
+    }
+
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
     const question = bridge.cleanStr(body.question, 400);
     if (question.length < 3) {
@@ -219,48 +308,58 @@ export async function handleWorkerUpgradeRoutes<EnvType extends UpgradeWorkerEnv
       verdict: c.verdict,
     }));
 
-    const aiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent?key=${encodeURIComponent(geminiKey)}`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'User-Agent': 'aistudio-build',
-        },
-        body: JSON.stringify({
-          systemInstruction: {
-            parts: [
-              {
-                text: 'You are Ask CafeDesk, a concise Bengaluru cafe discovery assistant. STRICT RULES: (1) Only recommend cafes present in the JSON list provided. (2) Never invent cafe names, prices, Wi-Fi speeds, menu items, sockets, or availability. (3) If no cafe matches every constraint exactly, state that clearly and suggest closest real options. (4) Keep answer under 90 words.',
-              },
-            ],
+    const payloadBody = JSON.stringify({
+      systemInstruction: {
+        parts: [
+          {
+            text: 'You are Ask CafeDesk, a concise Bengaluru cafe discovery assistant. STRICT RULES: (1) Only recommend cafes present in the JSON list provided. (2) Never invent cafe names, prices, Wi-Fi speeds, menu items, sockets, or availability. (3) If no cafe matches every constraint exactly, state that clearly and suggest closest real options. (4) Keep answer under 90 words.',
           },
-          contents: [
+        ],
+      },
+      contents: [
+        {
+          role: 'user',
+          parts: [
             {
-              role: 'user',
-              parts: [
-                {
-                  text: `User question: "${question}"\n\nAvailable Bengaluru cafes database records:\n${JSON.stringify(groundingContext)}`,
-                },
-              ],
+              text: `User question: "${question}"\n\nAvailable Bengaluru cafes database records:\n${JSON.stringify(groundingContext)}`,
             },
           ],
-          generationConfig: {
-            temperature: 0.25,
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: 'OBJECT',
-              properties: {
-                answer: { type: 'STRING' },
-                matchedIds: { type: 'ARRAY', items: { type: 'STRING' } },
-                followUpTips: { type: 'ARRAY', items: { type: 'STRING' } },
-              },
-              required: ['answer', 'matchedIds'],
-            },
+        },
+      ],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: 'OBJECT',
+          properties: {
+            answer: { type: 'STRING' },
+            matchedIds: { type: 'ARRAY', items: { type: 'STRING' } },
+            followUpTips: { type: 'ARRAY', items: { type: 'STRING' } },
           },
-        }),
+          required: ['answer', 'matchedIds'],
+        },
+      },
+    });
+
+    let aiRes: Response | null = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      aiRes = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent?key=${encodeURIComponent(geminiKey)}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'User-Agent': 'aistudio-build',
+          },
+          body: payloadBody,
+        }
+      ).catch(() => null);
+      if (aiRes && (aiRes.ok || (aiRes.status !== 429 && aiRes.status !== 503))) {
+        break;
       }
-    ).catch(() => null);
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 700));
+      }
+    }
 
     if (!aiRes?.ok) {
       return bridge.jsonResponse(
@@ -326,14 +425,15 @@ export async function handleWorkerUpgradeRoutes<EnvType extends UpgradeWorkerEnv
     if (!cafeKey) {
       return bridge.jsonResponse(request, env, { error: 'cafeKey is required.' }, 400);
     }
+    const cleanSnapshot = sanitizeWorkerCafeSnapshot(snap, cafeKey, cafeName, bridge.cleanStr);
     await bridge.supabaseServiceRest(env, 'user_saved_cafes?on_conflict=user_id,cafe_key', {
       method: 'POST',
       headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
       body: JSON.stringify({
         user_id: caller.session.sub,
         cafe_key: cafeKey,
-        cafe_name: cafeName,
-        cafe_snapshot_json: snap,
+        cafe_name: String(cleanSnapshot.name || cafeName),
+        cafe_snapshot_json: cleanSnapshot,
       }),
     });
     const savedCafes = await fetchWorkerSavedCafes(env, bridge, caller.session.sub);

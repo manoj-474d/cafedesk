@@ -11,4 +11,10 @@ node_modules/
 *.db-shm
 *.sqlite*
 /data/
+.wrangler/
+.dev.vars
+.dev.vars.*
+local.db*
+*.pem
+*.key
 

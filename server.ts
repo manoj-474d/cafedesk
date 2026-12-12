@@ -202,6 +202,7 @@ async function startServer() {
     "default-src 'self'",
     "base-uri 'self'",
     "object-src 'none'",
+    "frame-ancestors 'self' https://aistudio.google.com https://*.aistudio.google.com https://cafedesk.space https://*.cafedesk.space",
     "form-action 'self' https://checkout.razorpay.com",
     "script-src 'self' 'unsafe-inline' https://accounts.google.com https://maps.googleapis.com https://checkout.razorpay.com",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
@@ -219,7 +220,7 @@ async function startServer() {
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
     res.setHeader('Content-Security-Policy', cspDirectives);
     res.setHeader('X-XSS-Protection', '0');
-    if (IS_PROD && (req.secure || req.headers['x-forwarded-proto'] === 'https')) {
+    if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     }
     const p = req.path || '/';
@@ -243,14 +244,16 @@ async function startServer() {
   // Block direct HTTP access to internal config, database, backend source, and dotfiles
   app.use((req, res, next) => {
     const p = (req.path || '/').toLowerCase();
+    const isDotFile = /^\/\.(?!well-known\/)/i.test(p);
     const isSensitiveFile =
-      p.startsWith('/.env') ||
-      p.startsWith('/.git') ||
+      isDotFile ||
       p.startsWith('/server/') ||
       p.startsWith('/data/') ||
       p.startsWith('/supabase/') ||
       p === '/server.ts' ||
       p === '/worker.ts' ||
+      p === '/vite.config.ts' ||
+      p === '/walkthrough.md' ||
       p === '/package.json' ||
       p === '/package-lock.json' ||
       p === '/bun.lock' ||
@@ -303,7 +306,14 @@ async function startServer() {
     next();
   });
 
-  app.use(express.json({ limit: '6mb' }));
+  app.use(
+    express.json({
+      limit: '6mb',
+      verify: (req, _res, buf) => {
+        (req as Request & { rawBody?: Buffer }).rawBody = buf;
+      },
+    })
+  );
 
   app.use(
     '/uploads',
@@ -311,6 +321,8 @@ async function startServer() {
       maxAge: '7d',
       setHeaders: (res) => {
         res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+        res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
       },
     })
   );
@@ -613,6 +625,7 @@ async function startServer() {
 
     const storedPhotos: string[] = [];
     const rawPhotos = Array.isArray(req.body?.photos) ? req.body.photos.slice(0, 6) : [];
+    const uploadsDir = path.resolve(getUploadsDir());
     for (const p of rawPhotos) {
       const s = String(p ?? '').trim();
       if (!s) continue;
@@ -620,8 +633,11 @@ async function startServer() {
         const parsedImg = parseAndValidateImageDataUrl(s);
         if (!parsedImg.error && parsedImg.buffer && parsedImg.ext) {
           const filename = `suggest-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.${parsedImg.ext}`;
-          fs.writeFileSync(path.join(getUploadsDir(), filename), parsedImg.buffer);
-          storedPhotos.push(`/uploads/${filename}`);
+          const targetPath = path.resolve(uploadsDir, filename);
+          if (targetPath.startsWith(`${uploadsDir}${path.sep}`)) {
+            fs.writeFileSync(targetPath, parsedImg.buffer);
+            storedPhotos.push(`/uploads/${filename}`);
+          }
         }
       } else if (isSafeHttpUrl(s) || (s.startsWith('/') && !s.startsWith('//'))) {
         storedPhotos.push(s.slice(0, 500));

@@ -16,4 +16,12 @@ console.error = (...args: unknown[]) => {
   }
 };
 
+if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.getRegistrations().then((registrations) => {
+    registrations.forEach((registration) => {
+      void registration.unregister();
+    });
+  }).catch(() => {});
+}
+
 createRoot(document.getElementById('root')!).render(<App />);

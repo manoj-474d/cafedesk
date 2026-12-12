@@ -122,6 +122,76 @@ function safeJson<T>(raw: unknown, fallback: T): T {
   }
 }
 
+function verifyRazorpayWebhookSignature(
+  rawBody: Buffer | string,
+  signature: string,
+  webhookSecret: string
+): boolean {
+  if (!rawBody || !signature || !webhookSecret) return false;
+  const expected = crypto
+    .createHmac('sha256', webhookSecret)
+    .update(rawBody)
+    .digest('hex');
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  const providedBuf = Buffer.from(signature.trim(), 'utf8');
+  if (expectedBuf.length !== providedBuf.length) return false;
+  return crypto.timingSafeEqual(expectedBuf, providedBuf);
+}
+
+function sanitizeSnapshotUrl(raw: unknown, allowRelative = false): string {
+  const s = cleanStr(raw, 500);
+  if (!s) return '';
+  if (allowRelative && s.startsWith('/') && !s.startsWith('//')) return s;
+  try {
+    const u = new URL(s);
+    if (u.protocol === 'https:' || u.protocol === 'http:') return u.toString();
+  } catch {
+    // invalid URL
+  }
+  return '';
+}
+
+function sanitizeCafeSnapshot(raw: unknown, cafeKey: string): CafeLibrarySnapshot | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const src = raw as Record<string, unknown>;
+  const name = cleanStr(src.name, 140);
+  if (!name) return null;
+  const area = cleanStr(src.area, 120) || 'Bengaluru';
+  const address = cleanStr(src.address, 260);
+  const mapLink =
+    sanitizeSnapshotUrl(src.map_link) ||
+    `https://maps.google.com/?q=${encodeURIComponent(`${name}, ${area}, Bengaluru`)}`;
+  const photo = sanitizeSnapshotUrl(src.photo, true);
+  const websiteUrl = sanitizeSnapshotUrl(src.website_url, false);
+  const slug = cleanStr(src.slug, 140);
+  const placeId = cleanStr(src.place_id, 140);
+  const wifiState =
+    src.wifi_available === 'yes' || src.wifi_available === 'no' ? src.wifi_available : 'unknown';
+
+  return {
+    key: cleanStr(src.key, 160) || cafeKey,
+    source: src.source === 'google' ? 'google' : 'curated',
+    name,
+    area,
+    address,
+    ...(slug ? { slug } : {}),
+    ...(placeId ? { place_id: placeId } : {}),
+    ...(photo ? { photo } : {}),
+    map_link: mapLink,
+    ...(websiteUrl ? { website_url: websiteUrl } : {}),
+    ...(typeof src.rating === 'number' && Number.isFinite(src.rating)
+      ? { rating: Math.min(5, Math.max(0, Math.round(src.rating * 10) / 10)) }
+      : {}),
+    ...(typeof src.avg_cost_per_person === 'number' && Number.isFinite(src.avg_cost_per_person)
+      ? { avg_cost_per_person: Math.min(50000, Math.max(0, Math.round(src.avg_cost_per_person))) }
+      : {}),
+    wifi_available: wifiState,
+    ...(typeof src.wifi_mbps === 'number' && Number.isFinite(src.wifi_mbps)
+      ? { wifi_mbps: Math.min(10000, Math.max(0, Math.round(src.wifi_mbps))) }
+      : {}),
+  };
+}
+
 function signTestOrderToken(orderId: string, userId: number, planId: string): string {
   return crypto
     .createHmac('sha256', TEST_SIGNING_SECRET)
@@ -1079,10 +1149,19 @@ export function registerSubscriptionRoutes(app: Express): void {
   });
 
   app.post('/api/create-order', requireUserAuth, async (req: Request, res: Response) => {
+    const rlKey = `order-create:${req.user!.id}:${getClientIp(req)}`;
+    const rl = checkRateLimit(rlKey, 15, 15 * 60 * 1000);
+    if (!rl.allowed) {
+      res.setHeader('Retry-After', String(rl.retryAfterSec));
+      res.status(429).json({ error: 'Too many order attempts. Please wait a moment and try again.' });
+      return;
+    }
+    recordRateAttempt(rlKey, 15 * 60 * 1000);
+
     const amountRaw = Number(req.body?.amount);
     const amount = Number.isFinite(amountRaw) ? Math.round(amountRaw) : 0;
-    if (!Number.isInteger(amount) || amount < 100) {
-      res.status(400).json({ error: 'Minimum order amount is 100 paise (₹1.00).' });
+    if (!Number.isInteger(amount) || amount < 100 || amount > 10_000_000) {
+      res.status(400).json({ error: 'Order amount must be between ₹1.00 and ₹1,00,000.' });
       return;
     }
 
@@ -1350,49 +1429,78 @@ export function registerSubscriptionRoutes(app: Express): void {
         : now;
     const nextExpiresAt = baseTime + durationDays * 24 * 60 * 60 * 1000;
 
+    let alreadyPaidRace = false;
     db.exec('BEGIN IMMEDIATE');
     try {
-      db.prepare(
-        `UPDATE payments
-         SET status = 'paid', method = ?, provider_payment_id = ?, failure_reason = ''
-         WHERE id = ?`
-      ).run(method, providerPaymentId, paymentId);
+      const claimRes = db
+        .prepare(
+          `UPDATE payments
+           SET status = 'paid', method = ?, provider_payment_id = ?, failure_reason = ''
+           WHERE id = ? AND user_id = ? AND status != 'paid'`
+        )
+        .run(method, providerPaymentId, paymentId, req.user!.id);
 
-      db.prepare(
-        `INSERT INTO user_subscriptions (user_id, plan_id, subscribed_price_inr, status, started_at, expires_at, auto_renew, cancelled_at, expired_at, expired_from_plan, suspended_at, updated_at)
-         VALUES (?, ?, ?, 'active', ?, ?, 1, NULL, NULL, '', NULL, ?)
-         ON CONFLICT(user_id) DO UPDATE SET
-           plan_id = excluded.plan_id,
-           subscribed_price_inr = excluded.subscribed_price_inr,
-           status = 'active',
-           started_at = excluded.started_at,
-           expires_at = excluded.expires_at,
-           auto_renew = 1,
-           cancelled_at = NULL,
-           expired_at = NULL,
-           expired_from_plan = '',
-           suspended_at = NULL,
-           updated_at = excluded.updated_at`
-      ).run(req.user!.id, planId, Number(paymentRow.amount_inr), now, nextExpiresAt, now);
+      if (claimRes.changes !== 1) {
+        alreadyPaidRace = true;
+        db.exec('ROLLBACK');
+      } else {
+        db.prepare(
+          `INSERT INTO user_subscriptions (user_id, plan_id, subscribed_price_inr, status, started_at, expires_at, auto_renew, cancelled_at, expired_at, expired_from_plan, suspended_at, updated_at)
+           VALUES (?, ?, ?, 'active', ?, ?, 1, NULL, NULL, '', NULL, ?)
+           ON CONFLICT(user_id) DO UPDATE SET
+             plan_id = excluded.plan_id,
+             subscribed_price_inr = excluded.subscribed_price_inr,
+             status = 'active',
+             started_at = excluded.started_at,
+             expires_at = excluded.expires_at,
+             auto_renew = 1,
+             cancelled_at = NULL,
+             expired_at = NULL,
+             expired_from_plan = '',
+             suspended_at = NULL,
+             updated_at = excluded.updated_at`
+        ).run(req.user!.id, planId, Number(paymentRow.amount_inr), now, nextExpiresAt, now);
 
-      const actionLabel = currentSub.plan_id === planId ? 'renewed' : 'upgraded';
-      db.prepare(
-        `INSERT INTO subscription_history (user_id, action, from_plan, to_plan, note, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)`
-      ).run(
-        req.user!.id,
-        actionLabel,
-        currentSub.plan_id,
-        planId,
-        `Verified ₹${Number(paymentRow.amount_inr)} payment (${method.toUpperCase()}) · Receipt ${String(paymentRow.receipt_number)}`,
-        now
-      );
+        const actionLabel = currentSub.plan_id === planId ? 'renewed' : 'upgraded';
+        db.prepare(
+          `INSERT INTO subscription_history (user_id, action, from_plan, to_plan, note, created_at)
+           VALUES (?, ?, ?, ?, ?, ?)`
+        ).run(
+          req.user!.id,
+          actionLabel,
+          currentSub.plan_id,
+          planId,
+          `Verified ₹${Number(paymentRow.amount_inr)} payment (${method.toUpperCase()}) · Receipt ${String(paymentRow.receipt_number)}`,
+          now
+        );
 
-      db.exec('COMMIT');
+        db.exec('COMMIT');
+      }
     } catch (err) {
       db.exec('ROLLBACK');
       console.error('Subscription activation error:', err);
       res.status(500).json({ error: 'Failed to activate subscription after payment.' });
+      return;
+    }
+
+    if (alreadyPaidRace) {
+      const refreshedRow = db
+        .prepare('SELECT * FROM payments WHERE id = ? AND user_id = ?')
+        .get(paymentId, req.user!.id) as Record<string, unknown>;
+      res.json({
+        ok: true,
+        ...buildAuthPayload(req.user!.id, req.user!.csrfToken),
+        payment: {
+          id: Number(refreshedRow.id),
+          receipt_number: String(refreshedRow.receipt_number),
+          plan_id: String(refreshedRow.plan_id),
+          amount_inr: Number(refreshedRow.amount_inr),
+          method: String(refreshedRow.method),
+          provider_payment_id: String(refreshedRow.provider_payment_id),
+          status: String(refreshedRow.status),
+          created_at: Number(refreshedRow.created_at),
+        },
+      });
       return;
     }
 
@@ -1541,10 +1649,139 @@ export function registerSubscriptionRoutes(app: Express): void {
     res.json(getUserLibraryPayload(req.user!.id));
   });
 
+  // Server-to-server Razorpay Webhook handler (HMAC-SHA256 verified)
+  app.post('/api/billing/webhook/razorpay', (req: Request, res: Response) => {
+    const webhookSecret = (process.env.RAZORPAY_WEBHOOK_SECRET || '').trim();
+    if (!webhookSecret) {
+      res.status(503).json({ error: 'Webhook verification secret is not configured.' });
+      return;
+    }
+    const signature = cleanStr(req.headers['x-razorpay-signature'], 256);
+    const rawBody = (req as Request & { rawBody?: Buffer }).rawBody ?? JSON.stringify(req.body ?? {});
+    if (!verifyRazorpayWebhookSignature(rawBody, signature, webhookSecret)) {
+      res.status(400).json({ error: 'Invalid webhook signature.' });
+      return;
+    }
+
+    const body = (req.body ?? {}) as {
+      event?: string;
+      payload?: {
+        payment?: { entity?: Record<string, unknown> };
+        order?: { entity?: Record<string, unknown> };
+      };
+    };
+    const event = cleanStr(body.event, 80);
+    if (event !== 'payment.captured' && event !== 'order.paid' && event !== 'payment.failed') {
+      res.json({ ok: true, ignored: true });
+      return;
+    }
+
+    const paymentEntity = body.payload?.payment?.entity;
+    const orderEntity = body.payload?.order?.entity;
+    const orderId = cleanStr(paymentEntity?.order_id || orderEntity?.id, 120);
+    const providerPaymentId = cleanStr(paymentEntity?.id, 120);
+    if (!orderId) {
+      res.status(400).json({ error: 'Missing order_id in webhook payload.' });
+      return;
+    }
+
+    const db = getDb();
+    const paymentRow = db
+      .prepare('SELECT * FROM payments WHERE provider_order_id = ?')
+      .get(orderId) as Record<string, unknown> | undefined;
+    if (!paymentRow) {
+      res.json({ ok: true, unknownOrder: true });
+      return;
+    }
+
+    if (event === 'payment.failed') {
+      db.prepare(
+        "UPDATE payments SET status = 'failed', failure_reason = ? WHERE id = ? AND status = 'created'"
+      ).run(cleanStr(paymentEntity?.error_description || 'Payment failed', 240), Number(paymentRow.id));
+      res.json({ ok: true });
+      return;
+    }
+
+    const expectedPaise = Math.round(Number(paymentRow.amount_inr || 0) * 100);
+    const actualPaise = Number(paymentEntity?.amount ?? orderEntity?.amount_paid ?? expectedPaise);
+    if (expectedPaise > 0 && Number.isFinite(actualPaise) && actualPaise < expectedPaise) {
+      res.status(400).json({ error: 'Paid amount does not match order amount.' });
+      return;
+    }
+
+    const userId = Number(paymentRow.user_id);
+    const planId = String(paymentRow.plan_id) as PlanTier;
+    const plan = listPlansFromDb(true).find((p) => p.id === planId);
+    const durationDays = Math.max(1, plan?.interval_days || 30);
+    const now = Date.now();
+    const methodRaw = cleanStr(paymentEntity?.method || paymentRow.method, 20).toLowerCase();
+    const method = methodRaw === 'card' || methodRaw === 'netbanking' || methodRaw === 'upi' ? methodRaw : 'upi';
+
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const claim = db
+        .prepare(
+          `UPDATE payments
+           SET status = 'paid', method = ?, provider_payment_id = COALESCE(NULLIF(?, ''), provider_payment_id), failure_reason = ''
+           WHERE id = ? AND status != 'paid'`
+        )
+        .run(method, providerPaymentId, Number(paymentRow.id));
+
+      if (claim.changes === 1) {
+        const currentSub = getUserEffectiveSubscription(userId);
+        const baseTime =
+          currentSub.effective_active &&
+          currentSub.plan_id === planId &&
+          currentSub.expires_at &&
+          currentSub.expires_at > now
+            ? currentSub.expires_at
+            : now;
+        const nextExpiresAt = baseTime + durationDays * 24 * 60 * 60 * 1000;
+
+        db.prepare(
+          `INSERT INTO user_subscriptions (user_id, plan_id, subscribed_price_inr, status, started_at, expires_at, auto_renew, cancelled_at, expired_at, expired_from_plan, suspended_at, updated_at)
+           VALUES (?, ?, ?, 'active', ?, ?, 1, NULL, NULL, '', NULL, ?)
+           ON CONFLICT(user_id) DO UPDATE SET
+             plan_id = excluded.plan_id,
+             subscribed_price_inr = excluded.subscribed_price_inr,
+             status = 'active',
+             started_at = excluded.started_at,
+             expires_at = excluded.expires_at,
+             auto_renew = 1,
+             cancelled_at = NULL,
+             expired_at = NULL,
+             expired_from_plan = '',
+             suspended_at = NULL,
+             updated_at = excluded.updated_at`
+        ).run(userId, planId, Number(paymentRow.amount_inr), now, nextExpiresAt, now);
+
+        db.prepare(
+          `INSERT INTO subscription_history (user_id, action, from_plan, to_plan, note, created_at)
+           VALUES (?, ?, ?, ?, ?, ?)`
+        ).run(
+          userId,
+          currentSub.plan_id === planId ? 'renewed' : 'upgraded',
+          currentSub.plan_id,
+          planId,
+          `Webhook verified ₹${Number(paymentRow.amount_inr)} payment (${method.toUpperCase()}) · Receipt ${String(paymentRow.receipt_number)}`,
+          now
+        );
+      }
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      console.error('Razorpay webhook DB error:', err);
+      res.status(500).json({ error: 'Webhook processing error.' });
+      return;
+    }
+
+    res.json({ ok: true });
+  });
+
   // Saving & favouriting cafes is unlocked for all Free & Plus members
   app.post('/api/user/saved', requireUserAuth, (req: Request, res: Response) => {
     const cafeKey = cleanStr(req.body?.cafeKey, 160);
-    const snapshot = req.body?.snapshot as CafeLibrarySnapshot | undefined;
+    const snapshot = sanitizeCafeSnapshot(req.body?.snapshot, cafeKey);
     const isFavourite = Boolean(req.body?.isFavourite);
     if (!cafeKey || !snapshot || !snapshot.name) {
       res.status(400).json({ error: 'Cafe details are required to save.' });
@@ -1622,7 +1859,7 @@ export function registerSubscriptionRoutes(app: Express): void {
 
     const colId = Number(req.params.id);
     const cafeKey = cleanStr(req.body?.cafeKey, 160);
-    const snapshot = req.body?.snapshot as CafeLibrarySnapshot | undefined;
+    const snapshot = sanitizeCafeSnapshot(req.body?.snapshot, cafeKey);
     if (!cafeKey || !snapshot || !snapshot.name) {
       res.status(400).json({ error: 'Cafe details are required.' });
       return;

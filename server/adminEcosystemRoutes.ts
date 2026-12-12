@@ -110,7 +110,28 @@ export function registerAdminEcosystemRoutes(app: Express): void {
       | { quick_check?: string }
       | undefined;
 
+    const ALLOWED_DIAGNOSTIC_TABLES = new Set([
+      'cafes',
+      'users',
+      'user_subscriptions',
+      'payments',
+      'cafe_reviews',
+      'community_contributions',
+      'cafe_owners',
+      'cafe_claim_requests',
+      'owner_change_requests',
+      'cafe_promotions',
+      'user_notifications',
+      'user_points_ledger',
+      'analytics_events',
+      'localities',
+      'discovery_place_refs',
+    ]);
+
     const countTable = (table: string): number => {
+      if (!ALLOWED_DIAGNOSTIC_TABLES.has(table)) {
+        throw new Error('Disallowed diagnostic table');
+      }
       const row = db.prepare(`SELECT COUNT(*) AS cnt FROM ${table}`).get() as
         | { cnt?: number }
         | undefined;

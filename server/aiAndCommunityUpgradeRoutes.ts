@@ -228,13 +228,12 @@ export function registerAiAndCommunityUpgradeRoutes(app: Express): void {
         apiKey,
         httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
       });
-      const response = await ai.models.generateContent({
+      const requestPayload = {
         model: 'gemini-4-hydrogen',
         contents: `User question: "${question}"\n\nAvailable Bengaluru cafes database records:\n${JSON.stringify(groundingContext)}`,
         config: {
           systemInstruction:
             'You are Ask CafeDesk, a concise Bengaluru cafe discovery assistant. STRICT RULES: (1) Only recommend cafes present in the JSON list provided. (2) Never invent cafe names, prices, Wi-Fi speeds, menu items, sockets, or availability. (3) If no cafe matches every constraint exactly, state that clearly and suggest the closest real options from the JSON list. (4) Keep the answer mobile-friendly and under 90 words.',
-          temperature: 0.25,
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
@@ -246,9 +245,24 @@ export function registerAiAndCommunityUpgradeRoutes(app: Express): void {
             required: ['answer', 'matchedIds'],
           },
         },
-      });
+      };
 
-      const rawText = response.text || '{}';
+      let response;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          response = await ai.models.generateContent(requestPayload);
+          break;
+        } catch (attemptErr) {
+          const msg = String(attemptErr);
+          if (attempt === 0 && (msg.includes('503') || msg.includes('429') || msg.includes('UNAVAILABLE'))) {
+            await new Promise((r) => setTimeout(r, 700));
+            continue;
+          }
+          throw attemptErr;
+        }
+      }
+
+      const rawText = response?.text || '{}';
       const parsed = JSON.parse(rawText) as {
         answer?: string;
         matchedIds?: string[];

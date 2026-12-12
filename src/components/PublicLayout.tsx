@@ -23,8 +23,6 @@ import { useCms } from '../context/CmsContext';
 import { buildWhatsAppUrl, safeExternalHttpUrl, safeLinkHref } from '../utils/cafeHelpers';
 import { getAnalyticsConsent, setAnalyticsConsent } from '../utils/analytics';
 import { CafeAutocompleteSearch } from './CafeAutocompleteSearch';
-import { OfflineIndicator } from './OfflineIndicator';
-import { PWAInstallButton } from './PWAInstallButton';
 
 export function PublicLayout() {
   const { pathname, search, hash } = useLocation();
@@ -380,13 +378,10 @@ export function PublicLayout() {
                 <LocateFixed className="w-4 h-4" aria-hidden="true" />
                 <span>{settings.hero_cta_secondary_label || 'Find Near Me'}</span>
               </Link>
-              <PWAInstallButton variant="compact" className="w-full" />
             </div>
           </nav>
         )}
       </header>
-
-      <OfflineIndicator />
 
       {/* Main Content */}
       <main id="main-content" className="flex-1">
@@ -574,9 +569,6 @@ export function PublicLayout() {
                   <Lightbulb className="w-4 h-4 text-[#f59e0b]" aria-hidden="true" />
                   <span>Share Platform Feedback</span>
                 </button>
-                <div className="pt-1">
-                  <PWAInstallButton variant="compact" />
-                </div>
               </div>
             </div>
           </div>

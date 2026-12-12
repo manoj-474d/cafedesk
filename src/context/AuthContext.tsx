@@ -125,11 +125,15 @@ export async function fetchWithTimeout(
   }
 }
 
+const CSRF_TOKEN_STORAGE_KEY = 'cafedesk_user_csrf_token';
+
 export function getUserSessionHeaders(): Record<string, string> {
   const headers: Record<string, string> = {};
   try {
     const token = localStorage.getItem(SESSION_TOKEN_STORAGE_KEY) || '';
     if (token) headers['X-CafeDesk-Session'] = token;
+    const csrf = localStorage.getItem(CSRF_TOKEN_STORAGE_KEY) || '';
+    if (csrf) headers['X-CSRF-Token'] = csrf;
   } catch {
     // Ignore storage errors
   }
@@ -366,6 +370,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           // Ignore storage quota errors
         }
       }
+      if (payload.csrfToken) {
+        try {
+          localStorage.setItem(CSRF_TOKEN_STORAGE_KEY, payload.csrfToken);
+        } catch {
+          // Ignore storage quota errors
+        }
+      }
       setUser(payload.user);
       setSubscription(payload.subscription ?? null);
       setSavedCafes(Array.isArray(payload.savedCafes) ? payload.savedCafes : []);
@@ -373,6 +384,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } else {
       try {
         localStorage.removeItem(SESSION_TOKEN_STORAGE_KEY);
+        localStorage.removeItem(CSRF_TOKEN_STORAGE_KEY);
       } catch {
         // Ignore storage errors
       }

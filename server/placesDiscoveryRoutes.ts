@@ -899,9 +899,14 @@ export function registerPlacesDiscoveryRoutes(
         res.status(upstream.status).send('Photo unavailable');
         return;
       }
-      const contentType = upstream.headers.get('content-type') || 'image/jpeg';
+      const rawType = (upstream.headers.get('content-type') || 'image/jpeg').split(';')[0].trim().toLowerCase();
+      if (!rawType.startsWith('image/') || rawType === 'image/svg+xml') {
+        res.status(502).send('Unsupported photo format');
+        return;
+      }
       const buf = Buffer.from(await upstream.arrayBuffer());
-      res.setHeader('Content-Type', contentType);
+      res.setHeader('Content-Type', rawType);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Cache-Control', 'public, max-age=86400');
       res.send(buf);
     } catch {

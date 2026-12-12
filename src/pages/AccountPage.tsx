@@ -59,7 +59,6 @@ import {
   useDocumentMeta,
 } from '../utils/cafeHelpers';
 import { getRecentlyViewedSlugs } from '../utils/cafeRecommendations';
-import { PWAInstallButton } from '../components/PWAInstallButton';
 
 export function AccountPage() {
   const navigate = useNavigate();
@@ -913,7 +912,6 @@ export function AccountPage() {
               {isExpired ? 'Renew Subscription' : 'Upgrade to Plus (₹79/mo)'}
             </button>
           )}
-          <PWAInstallButton variant="compact" />
           <Link
             to="/discover"
             className="inline-flex items-center justify-center min-h-[44px] px-4 py-2 rounded-lg bg-[#faf7f2] border border-[#d6cbba] hover:border-[#b45309] text-xs font-semibold text-[#1c1613] transition-colors"

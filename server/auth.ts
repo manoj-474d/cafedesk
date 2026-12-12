@@ -316,9 +316,7 @@ const DEV_TRUSTED_ORIGINS = new Set([
   'http://127.0.0.1:5173',
 ]);
 
-export function isTrustedMutationOrigin(req: Request): boolean {
-  const origin = req.headers.origin;
-  if (!origin) return true;
+function isOriginValueTrusted(origin: string, req: Request): boolean {
   try {
     const originUrl = new URL(origin);
     const rawHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
@@ -354,6 +352,26 @@ export function isTrustedMutationOrigin(req: Request): boolean {
   } catch {
     return false;
   }
+}
+
+export function isTrustedMutationOrigin(req: Request): boolean {
+  const origin = req.headers.origin;
+  if (origin) {
+    return isOriginValueTrusted(origin, req);
+  }
+  const secFetchSite = String(req.headers['sec-fetch-site'] || '').trim().toLowerCase();
+  if (secFetchSite === 'cross-site') {
+    return false;
+  }
+  const referer = String(req.headers.referer || '').trim();
+  if (referer) {
+    try {
+      return isOriginValueTrusted(new URL(referer).origin, req);
+    } catch {
+      return false;
+    }
+  }
+  return true;
 }
 
 /**
@@ -659,7 +677,10 @@ export function optionalUserAuth(req: Request, res: Response, next: NextFunction
 export function requireUserAuth(req: Request, res: Response, next: NextFunction): void {
   const method = req.method.toUpperCase();
   const cookies = parseCookies(req.headers.cookie);
-  const usingCookieAuth = Boolean(cookies[USER_SESSION_COOKIE_NAME]) && !req.headers['x-cafedesk-session'];
+  const usingCookieAuth =
+    Boolean(cookies[USER_SESSION_COOKIE_NAME]) &&
+    !req.headers['x-cafedesk-session'] &&
+    !req.headers.authorization;
   if (
     usingCookieAuth &&
     method !== 'GET' &&
@@ -679,6 +700,23 @@ export function requireUserAuth(req: Request, res: Response, next: NextFunction)
   if (user.status === 'suspended') {
     res.status(403).json({ error: 'Your account has been suspended. Please contact support.' });
     return;
+  }
+  if (
+    usingCookieAuth &&
+    user.csrfToken &&
+    method !== 'GET' &&
+    method !== 'HEAD' &&
+    method !== 'OPTIONS'
+  ) {
+    const headerCsrf = String(req.headers['x-csrf-token'] ?? '').trim();
+    if (
+      !headerCsrf ||
+      headerCsrf.length !== user.csrfToken.length ||
+      !crypto.timingSafeEqual(Buffer.from(headerCsrf), Buffer.from(user.csrfToken))
+    ) {
+      res.status(403).json({ error: 'Invalid or missing CSRF security token.' });
+      return;
+    }
   }
   req.user = user;
   next();
