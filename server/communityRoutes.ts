@@ -803,30 +803,67 @@ export function registerCommunityRoutes(app: Express): void {
       ).cnt || 0
     );
 
+    let crowdReportsCount = 0;
+    let studyPostsCount = 0;
+    let referralsCount = 0;
+    try {
+      crowdReportsCount = Number(
+        (
+          db
+            .prepare('SELECT COUNT(*) AS cnt FROM user_crowd_reports WHERE user_id = ?')
+            .get(String(userId)) as { cnt: number }
+        ).cnt || 0
+      );
+      studyPostsCount = Number(
+        (
+          db
+            .prepare('SELECT COUNT(*) AS cnt FROM study_community_posts WHERE user_id = ?')
+            .get(String(userId)) as { cnt: number }
+        ).cnt || 0
+      );
+      referralsCount = Number(
+        (
+          db
+            .prepare('SELECT COUNT(*) AS cnt FROM referral_claims WHERE referrer_user_id = ?')
+            .get(String(userId)) as { cnt: number }
+        ).cnt || 0
+      );
+    } catch {
+      // Tables may still be initializing
+    }
+
     const earnedBadges = [
       {
-        id: 'helper',
-        title: 'Helper',
-        description: 'Submit your first cafe review, photo, or accuracy correction.',
-        unlocked: reviewsCount + fieldContribsCount + correctionsCount >= 1 || totalPoints >= 10,
+        id: 'cafe_explorer',
+        title: 'Cafe Explorer',
+        description: 'Start exploring Bengaluru cafes with your first review, crowd update, or tip.',
+        unlocked:
+          reviewsCount + fieldContribsCount + correctionsCount + crowdReportsCount + studyPostsCount >= 1 ||
+          totalPoints >= 5,
       },
       {
-        id: 'menu_scout',
-        title: 'Menu Scout',
-        description: 'Help verify Bengaluru tea, coffee, or snack prices for the community.',
-        unlocked: menuContribsCount >= 1,
+        id: 'coffee_lover',
+        title: 'Coffee Lover',
+        description: 'Share 2+ menu price checks or cafe reviews, or earn 35+ points.',
+        unlocked: reviewsCount + menuContribsCount >= 2 || totalPoints >= 35,
+      },
+      {
+        id: 'study_explorer',
+        title: 'Study Explorer',
+        description: 'Contribute a study community tip, crowd update, or reach 60+ points.',
+        unlocked: studyPostsCount >= 1 || crowdReportsCount >= 2 || totalPoints >= 60,
+      },
+      {
+        id: 'bengaluru_cafe_expert',
+        title: 'Bengaluru Cafe Expert',
+        description: 'Reach 120+ CafeDesk Explorer Points across reviews, updates, community & referrals.',
+        unlocked: totalPoints >= 120,
       },
       {
         id: 'field_verifier',
         title: 'Field Verifier',
-        description: 'Contribute 2+ reviews, facility checks, or cafe photographs.',
+        description: 'Contribute 2+ verified facility checks or cafe photographs.',
         unlocked: reviewsCount + fieldContribsCount >= 2,
-      },
-      {
-        id: 'top_contributor',
-        title: 'Top Contributor',
-        description: 'Reach 100+ CafeDesk community trust points.',
-        unlocked: totalPoints >= 100,
       },
     ];
 
@@ -839,6 +876,9 @@ export function registerCommunityRoutes(app: Express): void {
         menuContribsCount,
         fieldContribsCount,
         correctionsCount,
+        crowdReportsCount,
+        studyPostsCount,
+        referralsCount,
       },
       earnedBadges,
     });

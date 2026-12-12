@@ -37,9 +37,10 @@ const FALLBACK_SETTINGS: SiteSettings = {
   instagram_handle: SITE_CONFIG.instagramHandle,
   twitter_url: 'https://x.com/cafedesk_space',
   linkedin_url: 'https://linkedin.com/company/cafedesk',
-  hero_kicker: 'Bengaluru · Cafe & Workspace Discovery Platform',
-  hero_tagline: 'Find Your Perfect Cafe. Work, Study & Relax.',
-  hero_subtitle: 'Discover affordable, laptop-friendly cafes around Bengaluru.',
+  hero_kicker: 'Bengaluru · Mobile-First Cafe Discovery',
+  hero_tagline: 'Find Your Perfect Cafe.',
+  hero_subtitle:
+    'Discover the best places to study, work, relax and enjoy coffee around Bengaluru.',
   hero_image_url: '/src/assets/images/hero_cafedesk_interior_1794976059561.jpg',
   hero_bg_image_url: '/src/assets/images/hero_cafedesk_interior_1794976059561.jpg',
   hero_cta_primary_label: 'Explore Cafes',
@@ -126,6 +127,22 @@ const FALLBACK_SETTINGS: SiteSettings = {
   scoring_config: {
     work_ready_weights: { ...DEFAULT_SCORING_CONFIG.work_ready_weights },
     confidence_weights: { ...DEFAULT_SCORING_CONFIG.confidence_weights },
+  },
+  cafe_of_the_week: {
+    enabled: true,
+    cafe_id: 'third-wave-indiranagar',
+    cafe_slug: 'third-wave-indiranagar',
+    headline_reason:
+      'Consistent high-speed Wi-Fi, reachable charging sockets, and reliable seating across sunlit tables.',
+    highlights: ['Fast Wi-Fi', 'Charging Sockets', 'Study & Work Friendly'],
+  },
+  referral_policy: {
+    enabled: true,
+    referrer_points: 25,
+    referee_points: 15,
+    headline: 'Invite Friends to Cafe Desk',
+    description:
+      'Earn +25 Explorer Points when a friend creates an account with your referral link.',
   },
 };
 
@@ -281,19 +298,31 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
       const data = (await res.json()) as PublicBootstrapResponse;
       if (Array.isArray(data.locations)) setLocations(data.locations);
       if (data.settings) {
-        const cleanTagline =
-          data.settings.hero_tagline === 'Find Your Perfect Workspace.'
-            ? FALLBACK_SETTINGS.hero_tagline
-            : data.settings.hero_tagline;
-        const cleanSubtitle =
-          data.settings.hero_subtitle === 'Discover cafes to work, study, meet and relax.'
-            ? FALLBACK_SETTINGS.hero_subtitle
-            : data.settings.hero_subtitle;
+        const legacyTaglines = new Set([
+          'Find Your Perfect Workspace.',
+          'Find Your Perfect Cafe. Work, Study & Relax.',
+        ]);
+        const legacySubtitles = new Set([
+          'Discover cafes to work, study, meet and relax.',
+          'Discover affordable, laptop-friendly cafes around Bengaluru.',
+        ]);
+        const cleanTagline = legacyTaglines.has(data.settings.hero_tagline)
+          ? FALLBACK_SETTINGS.hero_tagline
+          : data.settings.hero_tagline;
+        const cleanSubtitle = legacySubtitles.has(data.settings.hero_subtitle)
+          ? FALLBACK_SETTINGS.hero_subtitle
+          : data.settings.hero_subtitle;
         setSettings({
           ...FALLBACK_SETTINGS,
           ...data.settings,
           hero_tagline: cleanTagline || FALLBACK_SETTINGS.hero_tagline,
           hero_subtitle: cleanSubtitle || FALLBACK_SETTINGS.hero_subtitle,
+          cafe_of_the_week: data.settings.cafe_of_the_week
+            ? { ...FALLBACK_SETTINGS.cafe_of_the_week!, ...data.settings.cafe_of_the_week }
+            : FALLBACK_SETTINGS.cafe_of_the_week,
+          referral_policy: data.settings.referral_policy
+            ? { ...FALLBACK_SETTINGS.referral_policy!, ...data.settings.referral_policy }
+            : FALLBACK_SETTINGS.referral_policy,
           bookings_enabled: false,
           notify_new_booking: false,
           feature_flags: {

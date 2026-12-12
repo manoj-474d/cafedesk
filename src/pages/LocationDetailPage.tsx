@@ -49,6 +49,7 @@ import {
   Tag,
   ThumbsUp,
   Upload,
+  Users,
   Utensils,
   Volume2,
   Wifi,
@@ -72,6 +73,8 @@ import type {
   AmenityState,
   CafeReviewRecord,
   CommunityContributionRecord,
+  CrowdLevel,
+  CrowdStatusSummary,
   LocationItem,
 } from '../types/cms';
 import {
@@ -421,6 +424,41 @@ export function LocationDetailPage() {
   const [contribBusy, setContribBusy] = useState(false);
   const [contribError, setContribError] = useState('');
   const [contribSuccess, setContribSuccess] = useState('');
+
+  const [crowdSummary, setCrowdSummary] = useState<CrowdStatusSummary | null>(null);
+  const [crowdLoading, setCrowdLoading] = useState(false);
+  const [selectedCrowdLevel, setSelectedCrowdLevel] = useState<CrowdLevel>('quiet');
+  const [crowdNote, setCrowdNote] = useState('');
+  const [crowdBusy, setCrowdBusy] = useState(false);
+  const [crowdFeedback, setCrowdFeedback] = useState('');
+  const [crowdError, setCrowdError] = useState('');
+
+  const refreshCrowdSummary = async () => {
+    if (!lookupKey) return;
+    setCrowdLoading(true);
+    try {
+      const res = await fetch(resolveApiUrl(`/api/cafes/${encodeURIComponent(lookupKey)}/crowd`), {
+        credentials: 'include',
+      });
+      const ct = res.headers.get('content-type') || '';
+      if (res.ok && ct.includes('application/json')) {
+        const data = (await res.json()) as CrowdStatusSummary;
+        setCrowdSummary(data);
+      }
+    } catch {
+      // Non-blocking
+    } finally {
+      setCrowdLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    setCrowdFeedback('');
+    setCrowdError('');
+    setCrowdNote('');
+    void refreshCrowdSummary();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lookupKey]);
 
   const refreshCommunityFeed = async () => {
     if (!lookupKey || !authenticated) return;
@@ -900,6 +938,48 @@ export function LocationDetailPage() {
             )}
           </div>
         </div>
+
+        {/* User-Reported Crowd Status Preview */}
+        <section
+          id="crowd-status"
+          aria-labelledby="guest-crowd-heading"
+          className="rounded-2xl bg-white border border-[#e6ddd0] p-5 sm:p-6 space-y-3"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-[#1b4d3e]">
+                <Users className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Visitor Crowd Check-In</span>
+              </div>
+              <h2 id="guest-crowd-heading" className="font-serif-display text-xl font-bold text-[#1c1613]">
+                {crowdSummary?.current_level === 'quiet'
+                  ? 'Currently Quiet'
+                  : crowdSummary?.current_level === 'moderate'
+                  ? 'Moderately Busy'
+                  : crowdSummary?.current_level === 'crowded'
+                  ? 'Currently Crowded'
+                  : 'No Recent Crowd Reports'}
+              </h2>
+              <p className="text-xs text-[#5c4e45]">
+                {crowdSummary?.disclaimer || 'User-reported status (not live sensor data)'}
+                {crowdSummary?.last_updated_at
+                  ? ` · Updated ${new Date(crowdSummary.last_updated_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`
+                  : ''}
+              </p>
+            </div>
+            <Link
+              to={loginHref}
+              className="inline-flex items-center justify-center min-h-[44px] px-4 py-2 rounded-xl bg-[#faf7f2] border border-[#d6cbba] hover:border-[#b45309] text-xs font-semibold text-[#1c1613] transition-colors"
+            >
+              Sign in to report crowd status
+            </Link>
+          </div>
+          {crowdSummary && crowdSummary.report_count_24h > 0 && (
+            <p className="font-mono-data tabular-nums text-xs text-[#5c4e45]">
+              Last 24h ({crowdSummary.report_count_24h} reports): Quiet {crowdSummary.breakdown.quiet} · Moderately Busy {crowdSummary.breakdown.moderate} · Crowded {crowdSummary.breakdown.crowded}
+            </p>
+          )}
+        </section>
 
         {/* Mandatory Login Gate */}
         <section
@@ -1957,6 +2037,241 @@ export function LocationDetailPage() {
           </div>
         </section>
       )}
+
+      {/* User-Reported Crowd Status Indicator */}
+      <section
+        id="crowd-status"
+        aria-labelledby="crowd-status-heading"
+        className="bg-white rounded-2xl border border-[#e6ddd0] p-5 sm:p-6 space-y-4"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-[#1b4d3e]">
+              <Users className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Crowd Status Indicator</span>
+            </div>
+            <h2
+              id="crowd-status-heading"
+              className="font-serif-display text-2xl font-bold text-[#1c1613]"
+            >
+              How busy is {location.name} right now?
+            </h2>
+            <p className="text-xs text-[#5c4e45]">
+              {crowdSummary?.disclaimer || 'User-reported status (not live sensor data)'}
+            </p>
+          </div>
+
+          <div className="flex flex-col items-start sm:items-end gap-1">
+            <span
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold ${
+                crowdSummary?.current_level === 'quiet'
+                  ? 'bg-[#ecfdf5] text-[#1b4d3e] border-[#a7f3d0]'
+                  : crowdSummary?.current_level === 'moderate'
+                  ? 'bg-[#fffbeb] text-[#92400e] border-[#fde68a]'
+                  : crowdSummary?.current_level === 'crowded'
+                  ? 'bg-[#fef2f2] text-[#991b1b] border-[#fecaca]'
+                  : 'bg-[#faf7f2] text-[#5c4e45] border-[#e6ddd0]'
+              }`}
+            >
+              {crowdLoading
+                ? 'Checking reports...'
+                : crowdSummary?.current_level === 'quiet'
+                ? 'Quiet'
+                : crowdSummary?.current_level === 'moderate'
+                ? 'Moderately Busy'
+                : crowdSummary?.current_level === 'crowded'
+                ? 'Crowded'
+                : 'No recent reports'}
+            </span>
+            <span className="font-mono-data tabular-nums text-[11px] text-[#5c4e45]">
+              {crowdSummary?.last_updated_at
+                ? `Updated ${new Date(crowdSummary.last_updated_at).toLocaleString('en-IN', {
+                    day: 'numeric',
+                    month: 'short',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}`
+                : 'Be the first visitor to check in today'}
+            </span>
+          </div>
+        </div>
+
+        {/* 24h Breakdown */}
+        <div className="grid grid-cols-3 gap-2.5 text-xs">
+          {(
+            [
+              { key: 'quiet' as const, label: 'Quiet', tone: 'text-[#1b4d3e] bg-[#ecfdf5]/60 border-[#a7f3d0]' },
+              { key: 'moderate' as const, label: 'Moderately Busy', tone: 'text-[#92400e] bg-[#fffbeb]/70 border-[#fde68a]' },
+              { key: 'crowded' as const, label: 'Crowded', tone: 'text-[#991b1b] bg-[#fef2f2]/70 border-[#fecaca]' },
+            ] as const
+          ).map((bucket) => (
+            <div
+              key={bucket.key}
+              className={`rounded-xl border p-3 text-center space-y-0.5 ${bucket.tone}`}
+            >
+              <p className="font-mono-data tabular-nums text-lg font-bold">
+                {crowdSummary?.breakdown?.[bucket.key] ?? 0}
+              </p>
+              <p className="text-[11px] font-semibold">{bucket.label} (24h)</p>
+            </div>
+          ))}
+        </div>
+
+        {/* Recent Visitor Notes */}
+        {crowdSummary && crowdSummary.recent_reports.length > 0 && (
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#5c4e45]">
+              Recent Visitor Reports
+            </p>
+            <ul className="space-y-1.5 text-xs">
+              {crowdSummary.recent_reports.slice(0, 3).map((rep) => (
+                <li
+                  key={rep.id}
+                  className="rounded-xl bg-[#faf7f2] border border-[#e6ddd0] px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <span className="font-semibold text-[#1c1613]">
+                      {rep.crowd_level === 'quiet'
+                        ? 'Quiet'
+                        : rep.crowd_level === 'moderate'
+                        ? 'Moderately Busy'
+                        : 'Crowded'}
+                    </span>
+                    <span className="text-[#5c4e45]"> · by {rep.reporter_name}</span>
+                    {rep.note && <span className="text-[#1c1613]"> — &ldquo;{rep.note}&rdquo;</span>}
+                  </div>
+                  <span className="font-mono-data tabular-nums text-[11px] text-[#5c4e45] shrink-0">
+                    {new Date(rep.created_at).toLocaleTimeString('en-IN', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* Submit Crowd Report Form */}
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!lookupKey) return;
+            setCrowdBusy(true);
+            setCrowdFeedback('');
+            setCrowdError('');
+            try {
+              const res = await fetch(
+                resolveApiUrl(`/api/cafes/${encodeURIComponent(lookupKey)}/crowd`),
+                {
+                  method: 'POST',
+                  credentials: 'include',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    ...(await getUserAuthHeaders()),
+                  },
+                  body: JSON.stringify({
+                    crowdLevel: selectedCrowdLevel,
+                    note: crowdNote.trim(),
+                  }),
+                }
+              );
+              const data = (await res.json().catch(() => ({}))) as {
+                ok?: boolean;
+                summary?: CrowdStatusSummary;
+                pointsAwarded?: number;
+                message?: string;
+                error?: string;
+              };
+              if (!res.ok) {
+                setCrowdError(data.error || 'Could not submit crowd status report.');
+                return;
+              }
+              if (data.summary) setCrowdSummary(data.summary);
+              setCrowdNote('');
+              setCrowdFeedback(
+                data.message ||
+                  (data.pointsAwarded
+                    ? `Crowd check-in recorded (+${data.pointsAwarded} Explorer Points).`
+                    : 'Crowd check-in recorded.')
+              );
+            } catch {
+              setCrowdError('Network error submitting crowd status.');
+            } finally {
+              setCrowdBusy(false);
+            }
+          }}
+          className="pt-3 border-t border-[#e6ddd0] space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-[#1c1613]">
+              At {location.name} right now? Share a quick check-in (+5 pts):
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            {(
+              [
+                { value: 'quiet' as const, label: 'Quiet (Seats easy to find)' },
+                { value: 'moderate' as const, label: 'Moderately Busy' },
+                { value: 'crowded' as const, label: 'Crowded (Limited seats)' },
+              ] as const
+            ).map((opt) => {
+              const active = selectedCrowdLevel === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setSelectedCrowdLevel(opt.value)}
+                  className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors ${
+                    active
+                      ? 'bg-[#1c1613] text-[#faf7f2] border-[#1c1613]'
+                      : 'bg-[#faf7f2] text-[#1c1613] border-[#d6cbba] hover:border-[#b45309]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {crowdError && (
+            <p
+              role="alert"
+              className="p-2.5 rounded-lg bg-[#fef2f2] border border-[#fecaca] text-xs font-medium text-[#991b1b]"
+            >
+              {crowdError}
+            </p>
+          )}
+          {crowdFeedback && (
+            <p
+              role="status"
+              className="p-2.5 rounded-lg bg-[#ecfdf5] border border-[#a7f3d0] text-xs font-medium text-[#1b4d3e]"
+            >
+              {crowdFeedback}
+            </p>
+          )}
+
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <input
+              type="text"
+              maxLength={140}
+              value={crowdNote}
+              onChange={(e) => setCrowdNote(e.target.value)}
+              placeholder="Optional note (e.g. window desks open, mild acoustic buzz)..."
+              aria-label="Optional crowd note"
+              className="flex-1 h-11 px-3.5 rounded-xl bg-[#faf7f2] border border-[#d6cbba] text-xs text-[#1c1613]"
+            />
+            <button
+              type="submit"
+              disabled={crowdBusy}
+              className="min-h-[44px] px-5 py-2 rounded-xl bg-[#b45309] hover:bg-[#92400e] disabled:opacity-60 text-white text-xs font-semibold shrink-0 transition-colors"
+            >
+              {crowdBusy ? 'Submitting...' : 'Report Crowd Status'}
+            </button>
+          </div>
+        </form>
+      </section>
 
       {/* Workspace, Study & Budget Specs */}
       <section aria-labelledby="specs-heading" className="space-y-4">

@@ -14,9 +14,11 @@ import {
   Copy,
   Crown,
   FolderPlus,
+  Gift,
   Globe,
   Heart,
   History,
+  IndianRupee,
   Lock,
   LogOut,
   MailCheck,
@@ -29,6 +31,7 @@ import {
   Sparkles,
   Trash2,
   UserCheck,
+  Wallet,
   X,
 } from 'lucide-react';
 import { BENGALURU_AREAS, COLLECTION_PRESETS, EXPLORER_BADGES } from '../config/constants';
@@ -42,7 +45,12 @@ import {
 import { useCms } from '../context/CmsContext';
 import { useDiscovery } from '../context/DiscoveryContext';
 import { isSupabaseConfigured, supabase, syncOwnSupabaseProfile } from '../lib/supabase';
-import type { ExplorerAchievementStatus } from '../types/cms';
+import type {
+  ExpenseRecord,
+  ExpenseSummary,
+  ExplorerAchievementStatus,
+  ReferralSummary,
+} from '../types/cms';
 import type { PaymentRecord, SubscriptionHistoryItem } from '../types/subscription';
 import {
   clearRecentSearches,
@@ -51,6 +59,7 @@ import {
   useDocumentMeta,
 } from '../utils/cafeHelpers';
 import { getRecentlyViewedSlugs } from '../utils/cafeRecommendations';
+import { PWAInstallButton } from '../components/PWAInstallButton';
 
 export function AccountPage() {
   const navigate = useNavigate();
@@ -172,6 +181,25 @@ export function AccountPage() {
   const [recentSearches, setRecentSearches] = useState<string[]>(() => readRecentSearches(8));
   const [recentlyViewedSlugs] = useState<string[]>(() => getRecentlyViewedSlugs());
 
+  const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
+  const [expenseSummary, setExpenseSummary] = useState<ExpenseSummary | null>(null);
+  const [expenseCafeName, setExpenseCafeName] = useState('');
+  const [expenseCategory, setExpenseCategory] = useState('Coffee & Tea');
+  const [expenseAmount, setExpenseAmount] = useState('');
+  const [expenseDate, setExpenseDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [expenseNotes, setExpenseNotes] = useState('');
+  const [expenseBusy, setExpenseBusy] = useState(false);
+  const [expenseError, setExpenseError] = useState('');
+  const [expenseSuccess, setExpenseSuccess] = useState('');
+
+  const [referralData, setReferralData] = useState<ReferralSummary | null>(null);
+  const [copiedRefCode, setCopiedRefCode] = useState(false);
+  const [copiedRefLink, setCopiedRefLink] = useState(false);
+  const [manualRefCode, setManualRefCode] = useState('');
+  const [refBusy, setRefBusy] = useState(false);
+  const [refFeedback, setRefFeedback] = useState('');
+  const [refError, setRefError] = useState('');
+
   useEffect(() => {
     if (!loading && !authenticated) {
       const target = `/account${location.hash || ''}`;
@@ -180,10 +208,11 @@ export function AccountPage() {
   }, [loading, authenticated, location.hash, navigate]);
 
   useEffect(() => {
-    if (!loading && authenticated && location.hash === '#saved') {
+    const hashId = location.hash.replace(/^#/, '');
+    if (!loading && authenticated && ['saved', 'expenses', 'referrals', 'rewards'].includes(hashId)) {
       const timer = window.setTimeout(() => {
-        document.getElementById('saved')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 120);
+        document.getElementById(hashId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 140);
       return () => window.clearTimeout(timer);
     }
   }, [loading, authenticated, location.hash]);
@@ -295,12 +324,50 @@ export function AccountPage() {
     }
   };
 
+  const loadExpenses = async () => {
+    try {
+      const res = await fetch(resolveApiUrl('/api/user/expenses'), {
+        credentials: 'include',
+        headers: await getUserAuthHeaders(),
+      });
+      const ct = res.headers.get('content-type') || '';
+      if (res.ok && ct.includes('application/json')) {
+        const data = (await res.json()) as {
+          entries?: ExpenseRecord[];
+          summary?: ExpenseSummary;
+        };
+        if (Array.isArray(data.entries)) setExpenses(data.entries);
+        if (data.summary) setExpenseSummary(data.summary);
+      }
+    } catch {
+      // Non-blocking
+    }
+  };
+
+  const loadReferrals = async () => {
+    try {
+      const res = await fetch(resolveApiUrl('/api/user/referral'), {
+        credentials: 'include',
+        headers: await getUserAuthHeaders(),
+      });
+      const ct = res.headers.get('content-type') || '';
+      if (res.ok && ct.includes('application/json')) {
+        const data = (await res.json()) as ReferralSummary;
+        setReferralData(data);
+      }
+    } catch {
+      // Non-blocking
+    }
+  };
+
   useEffect(() => {
     if (authenticated) {
       void loadBillingHistory();
       void loadAchievements();
       void loadCommunityPoints();
       void loadPersonalisationAndInbox();
+      void loadExpenses();
+      void loadReferrals();
     }
   }, [authenticated, tier, savedCafes.length, collections.length]);
 
@@ -614,6 +681,105 @@ export function AccountPage() {
     }
   };
 
+  const handleAddExpense = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setExpenseError('');
+    setExpenseSuccess('');
+    const amt = Number(expenseAmount);
+    if (!expenseCafeName.trim()) {
+      setExpenseError('Please enter a cafe name.');
+      return;
+    }
+    if (!Number.isFinite(amt) || amt <= 0) {
+      setExpenseError('Please enter a valid spend amount in INR.');
+      return;
+    }
+    const matchedCafe = locations.find(
+      (l) => l.name.toLowerCase() === expenseCafeName.trim().toLowerCase()
+    );
+    const parsedTime = expenseDate ? Date.parse(`${expenseDate}T12:00:00`) : Date.now();
+    setExpenseBusy(true);
+    try {
+      const res = await fetch(resolveApiUrl('/api/user/expenses'), {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', ...(await getUserAuthHeaders()) },
+        body: JSON.stringify({
+          cafe_name: expenseCafeName.trim(),
+          cafe_key: matchedCafe?.slug || '',
+          category: expenseCategory,
+          amount_inr: Math.round(amt),
+          spent_at: Number.isFinite(parsedTime) ? parsedTime : Date.now(),
+          notes: expenseNotes.trim(),
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setExpenseError(data.error || 'Could not save cafe expense.');
+        return;
+      }
+      setExpenseCafeName('');
+      setExpenseAmount('');
+      setExpenseNotes('');
+      setExpenseSuccess('Cafe spend logged.');
+      await loadExpenses();
+    } catch {
+      setExpenseError('Network error saving expense.');
+    } finally {
+      setExpenseBusy(false);
+    }
+  };
+
+  const handleDeleteExpense = async (id: number) => {
+    try {
+      const res = await fetch(resolveApiUrl(`/api/user/expenses/${id}`), {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: await getUserAuthHeaders(),
+      });
+      if (res.ok) {
+        await loadExpenses();
+      }
+    } catch {
+      // Non-blocking
+    }
+  };
+
+  const handleClaimManualReferral = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = manualRefCode.trim().toUpperCase();
+    if (cleaned.length < 4) {
+      setRefError('Enter a valid referral code.');
+      return;
+    }
+    setRefBusy(true);
+    setRefError('');
+    setRefFeedback('');
+    try {
+      const res = await fetch(resolveApiUrl('/api/referrals/claim'), {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', ...(await getUserAuthHeaders()) },
+        body: JSON.stringify({ code: cleaned }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        message?: string;
+      };
+      if (!res.ok) {
+        setRefError(data.error || 'Could not redeem referral code.');
+        return;
+      }
+      setManualRefCode('');
+      setRefFeedback(data.message || 'Referral code redeemed! Bonus points credited.');
+      await Promise.all([loadReferrals(), loadCommunityPoints()]);
+    } catch {
+      setRefError('Network error redeeming referral code.');
+    } finally {
+      setRefBusy(false);
+    }
+  };
+
   const displayedAchievements: ExplorerAchievementStatus[] = useMemo(() => {
     if (achievements.length > 0) return achievements;
     const totalColItems = collections.reduce((sum, c) => sum + c.items.length, 0);
@@ -747,6 +913,7 @@ export function AccountPage() {
               {isExpired ? 'Renew Subscription' : 'Upgrade to Plus (₹79/mo)'}
             </button>
           )}
+          <PWAInstallButton variant="compact" />
           <Link
             to="/discover"
             className="inline-flex items-center justify-center min-h-[44px] px-4 py-2 rounded-lg bg-[#faf7f2] border border-[#d6cbba] hover:border-[#b45309] text-xs font-semibold text-[#1c1613] transition-colors"
@@ -1407,8 +1574,250 @@ export function AccountPage() {
         </section>
       </div>
 
+      {/* Cafe Expense Tracker */}
+      <section
+        id="expenses"
+        className="scroll-mt-24 rounded-2xl bg-white border border-[#e6ddd0] p-5 sm:p-6 space-y-5 shadow-xs"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#ecfdf5] border border-[#bbf7d0] flex items-center justify-center text-[#1b4d3e] shrink-0">
+              <Wallet className="w-5 h-5" aria-hidden="true" />
+            </div>
+            <div>
+              <span className="inline-block text-[11px] uppercase tracking-[0.14em] font-semibold text-[#1b4d3e]">
+                Personal Spend Ledger
+              </span>
+              <h2 className="font-serif-display text-2xl font-semibold text-[#1c1613]">
+                Cafe Expense Tracker
+              </h2>
+            </div>
+          </div>
+          <span className="font-mono-data tabular-nums text-xs font-semibold text-[#57493f]">
+            {expenses.length} {expenses.length === 1 ? 'visit logged' : 'visits logged'}
+          </span>
+        </div>
+
+        {/* 4 Summary Tiles */}
+        <dl className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          {[
+            { label: 'Today', val: expenseSummary?.today_inr ?? 0, tone: 'bg-[#faf7f2] border-[#e6ddd0]' },
+            { label: 'Last 7 Days', val: expenseSummary?.week_inr ?? 0, tone: 'bg-[#ecfdf5]/60 border-[#a7f3d0]' },
+            { label: 'This Month', val: expenseSummary?.month_inr ?? 0, tone: 'bg-[#fffbeb]/70 border-[#fde68a]' },
+            { label: 'All Time', val: expenseSummary?.total_inr ?? 0, tone: 'bg-[#faf7f2] border-[#e6ddd0]' },
+          ].map((stat) => (
+            <div key={stat.label} className={`rounded-xl border p-3.5 ${stat.tone}`}>
+              <dt className="text-[#57493f] font-medium">{stat.label}</dt>
+              <dd className="font-mono-data tabular-nums text-xl font-bold text-[#1c1613] mt-0.5">
+                ₹{stat.val}
+              </dd>
+            </div>
+          ))}
+        </dl>
+
+        {/* 7-Day Daily Spend Bar Chart */}
+        {expenseSummary && expenseSummary.daily_series.length > 0 && (() => {
+          const maxAmt = Math.max(100, ...expenseSummary.daily_series.map((d) => d.amount_inr));
+          return (
+            <div className="rounded-xl border border-[#e6ddd0] bg-[#faf7f2] p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <p className="font-semibold text-[#1c1613]">7-Day Cafe Spend Breakdown</p>
+                <span className="font-mono-data tabular-nums text-[11px] text-[#57493f]">
+                  Peak: ₹{maxAmt}
+                </span>
+              </div>
+              <div className="grid grid-cols-7 gap-2 items-end h-28 pt-2">
+                {expenseSummary.daily_series.map((day) => {
+                  const pct = day.amount_inr > 0 ? Math.max(8, Math.round((day.amount_inr / maxAmt) * 100)) : 4;
+                  return (
+                    <div key={day.date} className="flex flex-col items-center justify-end h-full gap-1.5">
+                      <span className="font-mono-data tabular-nums text-[10px] text-[#57493f] truncate max-w-full">
+                        {day.amount_inr > 0 ? `₹${day.amount_inr}` : '—'}
+                      </span>
+                      <div className="w-full flex-1 flex items-end justify-center">
+                        <div
+                          className={`w-full max-w-[32px] rounded-t-md transition-all ${
+                            day.amount_inr > 0 ? 'bg-[#b45309]' : 'bg-[#e6ddd0]'
+                          }`}
+                          style={{ height: `${pct}%` }}
+                          title={`${day.label}: ₹${day.amount_inr}`}
+                        />
+                      </div>
+                      <span className="text-[10px] font-semibold text-[#57493f]">{day.label}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Add Expense Form + Recent Entries */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <form onSubmit={handleAddExpense} className="lg:col-span-5 rounded-xl border border-[#e6ddd0] bg-[#faf7f2] p-4 space-y-3 text-xs">
+            <p className="text-sm font-semibold text-[#1c1613]">Log a Cafe Expense</p>
+            <div>
+              <label htmlFor="exp-cafe" className="block font-semibold text-[#57493f] mb-1">
+                Cafe Name *
+              </label>
+              <input
+                id="exp-cafe"
+                list="account-cafe-suggestions"
+                required
+                value={expenseCafeName}
+                onChange={(e) => setExpenseCafeName(e.target.value)}
+                placeholder="e.g. Third Wave Coffee Indiranagar"
+                className="w-full h-11 px-3 rounded-lg bg-white border border-[#d6cbba] text-xs text-[#1c1613]"
+              />
+              <datalist id="account-cafe-suggestions">
+                {locations.slice(0, 60).map((loc) => (
+                  <option key={loc.id} value={loc.name} />
+                ))}
+              </datalist>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label htmlFor="exp-cat" className="block font-semibold text-[#57493f] mb-1">
+                  Category
+                </label>
+                <select
+                  id="exp-cat"
+                  value={expenseCategory}
+                  onChange={(e) => setExpenseCategory(e.target.value)}
+                  className="w-full h-11 px-2.5 rounded-lg bg-white border border-[#d6cbba] text-xs text-[#1c1613]"
+                >
+                  <option value="Coffee & Tea">Coffee &amp; Tea</option>
+                  <option value="Snacks & Bakery">Snacks &amp; Bakery</option>
+                  <option value="Meals">Meals</option>
+                  <option value="Workspace Pass">Workspace Pass</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="exp-amt" className="block font-semibold text-[#57493f] mb-1">
+                  Amount (₹ INR) *
+                </label>
+                <div className="relative">
+                  <IndianRupee
+                    className="w-3.5 h-3.5 text-[#57493f] absolute left-2.5 top-1/2 -translate-y-1/2"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="exp-amt"
+                    type="number"
+                    min={1}
+                    max={50000}
+                    required
+                    value={expenseAmount}
+                    onChange={(e) => setExpenseAmount(e.target.value)}
+                    placeholder="180"
+                    className="w-full h-11 pl-7 pr-3 rounded-lg bg-white border border-[#d6cbba] font-mono-data text-xs text-[#1c1613]"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label htmlFor="exp-date" className="block font-semibold text-[#57493f] mb-1">
+                  Visit Date
+                </label>
+                <input
+                  id="exp-date"
+                  type="date"
+                  value={expenseDate}
+                  onChange={(e) => setExpenseDate(e.target.value)}
+                  className="w-full h-11 px-3 rounded-lg bg-white border border-[#d6cbba] font-mono-data text-xs text-[#1c1613]"
+                />
+              </div>
+              <div>
+                <label htmlFor="exp-notes" className="block font-semibold text-[#57493f] mb-1">
+                  Note (Optional)
+                </label>
+                <input
+                  id="exp-notes"
+                  type="text"
+                  maxLength={120}
+                  value={expenseNotes}
+                  onChange={(e) => setExpenseNotes(e.target.value)}
+                  placeholder="Iced latte + croissant"
+                  className="w-full h-11 px-3 rounded-lg bg-white border border-[#d6cbba] text-xs text-[#1c1613]"
+                />
+              </div>
+            </div>
+
+            {expenseError && (
+              <p role="alert" className="text-xs font-medium text-[#dc2626]">
+                {expenseError}
+              </p>
+            )}
+            {expenseSuccess && (
+              <p role="status" className="text-xs font-medium text-[#1b4d3e]">
+                {expenseSuccess}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={expenseBusy}
+              className="w-full min-h-[44px] px-4 rounded-xl bg-[#1c1613] hover:bg-[#b45309] disabled:opacity-60 text-white text-xs font-semibold transition-colors"
+            >
+              {expenseBusy ? 'Saving Expense...' : 'Add Expense'}
+            </button>
+          </form>
+
+          <div className="lg:col-span-7 space-y-2.5">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#57493f]">
+              Recent Cafe Expenses
+            </p>
+            {expenses.length === 0 ? (
+              <div className="p-5 rounded-xl bg-[#faf7f2] border border-dashed border-[#d6cbba] text-xs text-[#57493f]">
+                No cafe expenses logged yet. Add your coffee, snack, or coworking day-pass spends on
+                the left to track monthly study and work budgets.
+              </div>
+            ) : (
+              <ul className="space-y-2 max-h-80 overflow-y-auto pr-1">
+                {expenses.map((item) => (
+                  <li
+                    key={item.id}
+                    className="rounded-xl border border-[#e6ddd0] bg-[#faf7f2] px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[#1c1613] truncate">{item.cafe_name}</p>
+                      <p className="text-[#57493f] truncate">
+                        {item.category} ·{' '}
+                        <span className="font-mono-data">
+                          {new Date(item.spent_at).toLocaleDateString('en-IN')}
+                        </span>
+                        {item.notes ? ` · ${item.notes}` : ''}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-mono-data tabular-nums text-sm font-bold text-[#1c1613]">
+                        ₹{item.amount_inr}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteExpense(item.id)}
+                        aria-label={`Delete expense at ${item.cafe_name}`}
+                        className="w-10 h-10 rounded-lg text-[#57493f] hover:text-[#dc2626] flex items-center justify-center transition-colors"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      </section>
+
       {/* CafeDesk Explorer Badges & Milestones */}
-      <section className="rounded-2xl bg-white border border-[#e6ddd0] p-5 sm:p-6 space-y-5 shadow-xs">
+      <section
+        id="rewards"
+        className="scroll-mt-24 rounded-2xl bg-white border border-[#e6ddd0] p-5 sm:p-6 space-y-5 shadow-xs"
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-[#fef3c7] border border-[#fde68a] flex items-center justify-center text-[#b45309] shrink-0">
@@ -1535,6 +1944,164 @@ export function AccountPage() {
             )}
           </div>
         )}
+      </section>
+
+      {/* Refer & Earn Explorer Rewards */}
+      <section
+        id="referrals"
+        className="scroll-mt-24 rounded-2xl bg-white border border-[#e6ddd0] p-5 sm:p-6 space-y-5 shadow-xs"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#fef3c7] border border-[#fde68a] flex items-center justify-center text-[#b45309] shrink-0">
+              <Gift className="w-5 h-5" aria-hidden="true" />
+            </div>
+            <div>
+              <span className="inline-block text-[11px] uppercase tracking-[0.14em] font-semibold text-[#b45309]">
+                Invite Friends in Bengaluru
+              </span>
+              <h2 className="font-serif-display text-2xl font-semibold text-[#1c1613]">
+                {referralData?.policy.headline || 'Refer Friends & Earn Explorer Rewards'}
+              </h2>
+            </div>
+          </div>
+          <span className="font-mono-data tabular-nums px-3 py-1.5 rounded-lg bg-[#ecfdf5] border border-[#bbf7d0] text-[#1b4d3e] text-xs font-bold">
+            {referralData?.referrals_count ?? 0} Invited · +{referralData?.total_points_earned ?? 0} pts earned
+          </span>
+        </div>
+
+        <p className="text-xs sm:text-sm text-[#57493f] leading-relaxed">
+          {referralData?.policy.description ||
+            'Share your unique CafeDesk invite link with friends and classmates. Both you and your friend earn Explorer reward points when they join.'}
+          {referralData?.policy && (
+            <span className="font-mono-data font-semibold text-[#1c1613]">
+              {' '}
+              (You earn +{referralData.policy.referrer_points} pts · Friend gets +
+              {referralData.policy.referee_points} pts)
+            </span>
+          )}
+        </p>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="lg:col-span-7 rounded-xl border border-[#e6ddd0] bg-[#faf7f2] p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-[11px] uppercase tracking-wider font-semibold text-[#57493f]">
+                  Your Personal Invite Code
+                </p>
+                <p className="font-mono-data text-2xl font-bold tracking-wider text-[#1c1613]">
+                  {referralData?.referral_code || 'Generating...'}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={!referralData?.referral_code}
+                onClick={async () => {
+                  if (!referralData?.referral_code) return;
+                  try {
+                    await navigator.clipboard.writeText(referralData.referral_code);
+                    setCopiedRefCode(true);
+                    window.setTimeout(() => setCopiedRefCode(false), 2000);
+                  } catch {
+                    // ignore clipboard block
+                  }
+                }}
+                className="min-h-[44px] px-4 rounded-xl bg-white border border-[#d6cbba] hover:border-[#b45309] text-xs font-semibold text-[#1c1613] inline-flex items-center gap-1.5"
+              >
+                {copiedRefCode ? <Check className="w-4 h-4 text-[#1b4d3e]" /> : <Copy className="w-4 h-4" />}
+                <span>{copiedRefCode ? 'Copied Code' : 'Copy Code'}</span>
+              </button>
+            </div>
+
+            {referralData?.share_url && (
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(referralData.share_url);
+                      setCopiedRefLink(true);
+                      window.setTimeout(() => setCopiedRefLink(false), 2000);
+                    } catch {
+                      // ignore clipboard block
+                    }
+                  }}
+                  className="min-h-[44px] px-4 rounded-xl bg-[#1c1613] hover:bg-[#312722] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                >
+                  {copiedRefLink ? <Check className="w-4 h-4 text-[#f59e0b]" /> : <Copy className="w-4 h-4" />}
+                  <span>{copiedRefLink ? 'Invite Link Copied' : 'Copy Invite Link'}</span>
+                </button>
+
+                <a
+                  href={`https://wa.me/?text=${encodeURIComponent(
+                    `Find quiet Bengaluru cafes with Wi-Fi, sockets & real menu prices on CafeDesk. Join using my code ${referralData.referral_code}: ${referralData.share_url}`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[44px] px-4 rounded-xl bg-[#1b4d3e] hover:bg-[#133a2e] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <Share2 className="w-4 h-4" aria-hidden="true" />
+                  <span>Share on WhatsApp</span>
+                </a>
+              </div>
+            )}
+          </div>
+
+          <div className="lg:col-span-5 rounded-xl border border-[#e6ddd0] bg-[#faf7f2] p-4 space-y-3 text-xs">
+            {referralData && !referralData.already_claimed && referralData.policy.enabled ? (
+              <form onSubmit={handleClaimManualReferral} className="space-y-2.5">
+                <p className="text-sm font-semibold text-[#1c1613]">
+                  Have a friend&apos;s referral code?
+                </p>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    maxLength={24}
+                    value={manualRefCode}
+                    onChange={(e) => setManualRefCode(e.target.value.toUpperCase())}
+                    placeholder="Enter code (e.g. CAFE8A2B)"
+                    aria-label="Friend referral code"
+                    className="flex-1 h-11 px-3 rounded-lg bg-white border border-[#d6cbba] font-mono-data uppercase text-xs text-[#1c1613]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={refBusy}
+                    className="min-h-[44px] px-4 rounded-lg bg-[#b45309] hover:bg-[#92400e] disabled:opacity-60 text-white text-xs font-semibold shrink-0"
+                  >
+                    {refBusy ? 'Applying...' : 'Claim'}
+                  </button>
+                </div>
+                {refError && <p className="text-xs font-medium text-[#dc2626]">{refError}</p>}
+                {refFeedback && <p className="text-xs font-medium text-[#1b4d3e]">{refFeedback}</p>}
+              </form>
+            ) : (
+              <div className="space-y-1.5">
+                <p className="text-sm font-semibold text-[#1c1613]">Referral Rewards Activity</p>
+                {referralData?.already_claimed && (
+                  <p className="text-[#1b4d3e] font-medium">
+                    ✓ Welcome referral bonus already claimed on your account.
+                  </p>
+                )}
+                {referralData && referralData.claims.length > 0 ? (
+                  <ul className="space-y-1 pt-1">
+                    {referralData.claims.slice(0, 4).map((cl) => (
+                      <li key={cl.id} className="flex items-center justify-between gap-2">
+                        <span className="text-[#1c1613] truncate">{cl.referee_name}</span>
+                        <span className="font-mono-data font-semibold text-[#1b4d3e]">
+                          +{cl.referrer_points} pts
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-[#57493f]">
+                    Share your invite link with study partners to start earning bonus points.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
       </section>
 
       {/* Cafe Update Notifications & Followed Cafes */}

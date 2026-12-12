@@ -206,10 +206,10 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   notify_new_suggestion: true,
   notification_email: SITE_CONFIG.contactEmail,
 
-  hero_kicker: 'Bengaluru · Cafe & Workspace Discovery Platform',
-  hero_tagline: 'Find Your Perfect Cafe. Work, Study & Relax.',
+  hero_kicker: 'Bengaluru · Mobile-First Cafe Discovery',
+  hero_tagline: 'Find Your Perfect Cafe.',
   hero_subtitle:
-    'Discover affordable, laptop-friendly cafes around Bengaluru.',
+    'Discover the best places to study, work, relax and enjoy coffee around Bengaluru.',
   hero_image_url: '/src/assets/images/hero_cafedesk_interior_1794976059561.jpg',
   hero_bg_image_url: '/src/assets/images/hero_cafedesk_interior_1794976059561.jpg',
   hero_cta_primary_label: 'Explore Cafes',
@@ -374,6 +374,23 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   scoring_config: {
     work_ready_weights: { ...DEFAULT_SCORING_CONFIG.work_ready_weights },
     confidence_weights: { ...DEFAULT_SCORING_CONFIG.confidence_weights },
+  },
+  cafe_of_the_week: {
+    enabled: true,
+    cafe_id: 'third-wave-indiranagar',
+    cafe_slug: 'third-wave-indiranagar',
+    headline_reason:
+      'Consistent high-speed Wi-Fi, wall plugs across study tables, and calm weekday mornings in Indiranagar.',
+    highlights: ['Wi-Fi Available', 'Charging Sockets', 'Study & Laptop Friendly'],
+    updated_at: 0,
+  },
+  referral_policy: {
+    enabled: true,
+    referrer_points: 50,
+    referee_points: 25,
+    headline: 'Invite friends to CafeDesk Bengaluru',
+    description:
+      'Share your referral link with classmates or teammates. Earn +50 Explorer Points when they join, and they get +25 bonus points.',
   },
 };
 
@@ -1149,6 +1166,73 @@ export function getDb(): DatabaseSync {
       meta_json TEXT NOT NULL DEFAULT '{}',
       created_at INTEGER NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS user_crowd_reports (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      cafe_key TEXT NOT NULL,
+      cafe_id TEXT NOT NULL DEFAULT '',
+      cafe_name TEXT NOT NULL DEFAULT '',
+      user_id TEXT NOT NULL,
+      reporter_name TEXT NOT NULL DEFAULT 'Cafe Explorer',
+      crowd_level TEXT NOT NULL CHECK (crowd_level IN ('quiet', 'moderate', 'crowded')),
+      note TEXT NOT NULL DEFAULT '',
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS user_expenses (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT NOT NULL,
+      cafe_name TEXT NOT NULL,
+      cafe_key TEXT NOT NULL DEFAULT '',
+      category TEXT NOT NULL DEFAULT 'Coffee & Tea',
+      amount_inr INTEGER NOT NULL,
+      spent_at INTEGER NOT NULL,
+      notes TEXT NOT NULL DEFAULT '',
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS study_community_posts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT NOT NULL,
+      author_name TEXT NOT NULL DEFAULT 'Cafe Explorer',
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      area TEXT NOT NULL DEFAULT 'Bengaluru',
+      cafe_key TEXT NOT NULL DEFAULT '',
+      cafe_name TEXT NOT NULL DEFAULT '',
+      tag TEXT NOT NULL DEFAULT 'Study Spot',
+      moderation_status TEXT NOT NULL DEFAULT 'published' CHECK (moderation_status IN ('published', 'flagged', 'hidden')),
+      reports_count INTEGER NOT NULL DEFAULT 0,
+      helpful_count INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS study_community_reports (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      post_id INTEGER NOT NULL REFERENCES study_community_posts(id) ON DELETE CASCADE,
+      reporter_user_id TEXT NOT NULL,
+      reason TEXT NOT NULL DEFAULT 'spam',
+      created_at INTEGER NOT NULL,
+      UNIQUE (post_id, reporter_user_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS user_referrals (
+      user_id TEXT PRIMARY KEY,
+      referral_code TEXT NOT NULL UNIQUE,
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS referral_claims (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      referrer_user_id TEXT NOT NULL,
+      referee_user_id TEXT NOT NULL UNIQUE,
+      referee_name TEXT NOT NULL DEFAULT 'Explorer',
+      referral_code TEXT NOT NULL,
+      referrer_points INTEGER NOT NULL DEFAULT 50,
+      referee_points INTEGER NOT NULL DEFAULT 25,
+      created_at INTEGER NOT NULL
+    );
   `);
 
   // Non-destructive column migrations for pre-existing database files
@@ -1258,6 +1342,10 @@ export function getDb(): DatabaseSync {
     CREATE INDEX IF NOT EXISTS idx_places_transient_exp ON places_transient_cache(expires_at);
     CREATE INDEX IF NOT EXISTS idx_discovery_logs_job ON discovery_job_logs(job_id, id DESC);
     CREATE INDEX IF NOT EXISTS idx_analytics_events_name ON analytics_events(event_name, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_crowd_reports_cafe ON user_crowd_reports(cafe_key, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_user_expenses_user ON user_expenses(user_id, spent_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_study_community_status ON study_community_posts(moderation_status, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_referral_claims_referrer ON referral_claims(referrer_user_id, created_at DESC);
   `);
 
   // Migrate pre-existing cafes table if nullable metrics still have legacy NOT NULL constraints
@@ -1557,7 +1645,13 @@ export function getDb(): DatabaseSync {
     ['hero_tagline', 'Find your desk, find your cafe.', DEFAULT_SITE_SETTINGS.hero_tagline],
     ['hero_tagline', 'Find Your Perfect Work Cafe.', DEFAULT_SITE_SETTINGS.hero_tagline],
     ['hero_tagline', 'Find Your Perfect Cafe in Bengaluru.', DEFAULT_SITE_SETTINGS.hero_tagline],
+    ['hero_tagline', 'Find Your Perfect Cafe. Work, Study & Relax.', DEFAULT_SITE_SETTINGS.hero_tagline],
     ['hero_tagline', 'Find Your Perfect Workspace.', DEFAULT_SITE_SETTINGS.hero_tagline],
+    [
+      'hero_subtitle',
+      'Discover affordable, laptop-friendly cafes around Bengaluru.',
+      DEFAULT_SITE_SETTINGS.hero_subtitle,
+    ],
     [
       'hero_subtitle',
       'WiFi Mbps, reachable sockets, noise levels, and honest spend checks across Indiranagar, Koramangala, Jayanagar, HSR Layout, and Rajajinagar.',
@@ -2558,6 +2652,20 @@ export function getSiteSettingsFromDb(): SiteSettings {
       ...DEFAULT_SCORING_CONFIG.confidence_weights,
       ...(parsedScoring.confidence_weights || {}),
     },
+  };
+
+  out.cafe_of_the_week = {
+    ...DEFAULT_SITE_SETTINGS.cafe_of_the_week!,
+    ...((out.cafe_of_the_week && typeof out.cafe_of_the_week === 'object'
+      ? out.cafe_of_the_week
+      : {}) as Record<string, unknown>),
+  };
+
+  out.referral_policy = {
+    ...DEFAULT_SITE_SETTINGS.referral_policy!,
+    ...((out.referral_policy && typeof out.referral_policy === 'object'
+      ? out.referral_policy
+      : {}) as Record<string, unknown>),
   };
 
   return out as unknown as SiteSettings;

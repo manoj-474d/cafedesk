@@ -780,6 +780,54 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [exchangeSupabaseSession]);
 
+  useEffect(() => {
+    try {
+      const refCode = new URLSearchParams(window.location.search).get('ref')?.trim().toUpperCase();
+      if (refCode && refCode.length >= 4 && refCode.length <= 24) {
+        localStorage.setItem('cafedesk_pending_ref', refCode);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    let pendingCode = '';
+    try {
+      pendingCode = (localStorage.getItem('cafedesk_pending_ref') || '').trim().toUpperCase();
+    } catch {
+      return;
+    }
+    if (!pendingCode || pendingCode.length < 4) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch(resolveApiUrl('/api/referrals/claim'), {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(await getUserAuthHeaders()),
+          },
+          body: JSON.stringify({ code: pendingCode }),
+        });
+        if (!cancelled && (res.ok || res.status === 400 || res.status === 404 || res.status === 409)) {
+          try {
+            localStorage.removeItem('cafedesk_pending_ref');
+          } catch {
+            // Ignore
+          }
+        }
+      } catch {
+        // Keep pending code to retry next session if offline
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
   const ensureBackendSession = useCallback(async (): Promise<boolean> => {
     const existingHeaders = getUserSessionHeaders();
     if (existingHeaders['X-CafeDesk-Session']) return true;

@@ -23,6 +23,8 @@ import { useCms } from '../context/CmsContext';
 import { buildWhatsAppUrl, safeExternalHttpUrl, safeLinkHref } from '../utils/cafeHelpers';
 import { getAnalyticsConsent, setAnalyticsConsent } from '../utils/analytics';
 import { CafeAutocompleteSearch } from './CafeAutocompleteSearch';
+import { OfflineIndicator } from './OfflineIndicator';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export function PublicLayout() {
   const { pathname, search, hash } = useLocation();
@@ -106,14 +108,14 @@ export function PublicLayout() {
     },
     {
       id: 'saved',
-      label: 'Saved',
+      label: 'Favourites',
       to: authenticated ? '/account#saved' : '/login?next=%2Faccount%23saved',
       active: isSavedActive,
       icon: Bookmark,
     },
     {
       id: 'account',
-      label: authenticated ? 'Account' : 'Sign In',
+      label: 'Profile',
       to: authenticated ? '/account' : '/login',
       active: isAccountActive,
       icon: User,
@@ -306,11 +308,25 @@ export function PublicLayout() {
               );
             })}
             <Link
+              to="/ask"
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex items-center min-h-[44px] px-3 rounded-xl text-sm font-semibold text-[#b45309] hover:bg-white"
+            >
+              Ask CafeDesk AI
+            </Link>
+            <Link
+              to="/community"
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex items-center min-h-[44px] px-3 rounded-xl text-sm font-medium text-[#1c1613] hover:bg-white"
+            >
+              Study Community
+            </Link>
+            <Link
               to="/finder"
               onClick={() => setMobileMenuOpen(false)}
               className="flex items-center min-h-[44px] px-3 rounded-xl text-sm font-medium text-[#1c1613] hover:bg-white"
             >
-              Smart Cafe Finder
+              Find My Perfect Cafe
             </Link>
             <Link
               to="/guides"
@@ -355,7 +371,7 @@ export function PublicLayout() {
               <Lightbulb className="w-4 h-4 text-[#b45309]" aria-hidden="true" />
               <span>Suggest an Idea</span>
             </button>
-            <div className="pt-2">
+            <div className="pt-2 flex flex-col gap-2">
               <Link
                 to={settings.hero_cta_secondary_link || '/discover?nearby=1'}
                 onClick={() => setMobileMenuOpen(false)}
@@ -364,10 +380,13 @@ export function PublicLayout() {
                 <LocateFixed className="w-4 h-4" aria-hidden="true" />
                 <span>{settings.hero_cta_secondary_label || 'Find Near Me'}</span>
               </Link>
+              <PWAInstallButton variant="compact" className="w-full" />
             </div>
           </nav>
         )}
       </header>
+
+      <OfflineIndicator />
 
       {/* Main Content */}
       <main id="main-content" className="flex-1">
@@ -481,6 +500,16 @@ export function PublicLayout() {
                 Explore
               </p>
               <ul className="grid grid-cols-2 gap-x-4 gap-y-2.5 text-sm text-[#d6cbba]">
+                <li>
+                  <Link to="/ask" className="hover:text-white transition-colors">
+                    Ask CafeDesk AI
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/community" className="hover:text-white transition-colors">
+                    Study Community
+                  </Link>
+                </li>
                 {footerLinks.map((item) => {
                   const safeUrl = safeLinkHref(item.url) || '/';
                   return (
@@ -545,6 +574,9 @@ export function PublicLayout() {
                   <Lightbulb className="w-4 h-4 text-[#f59e0b]" aria-hidden="true" />
                   <span>Share Platform Feedback</span>
                 </button>
+                <div className="pt-1">
+                  <PWAInstallButton variant="compact" />
+                </div>
               </div>
             </div>
           </div>

@@ -373,6 +373,8 @@ export interface SiteSettings {
   access_control?: AccessControlSettings;
   feature_flags?: FeatureFlags;
   scoring_config?: ScoringConfig;
+  cafe_of_the_week?: CafeOfTheWeekConfig;
+  referral_policy?: ReferralPolicyConfig;
 }
 
 export interface NavigationItem {
@@ -836,4 +838,101 @@ export interface ResolvedDynamicSeoPagePayload {
   liveSearchQuery: string;
   liveSearchArea?: string;
 }
+
+export interface CafeOfTheWeekConfig {
+  enabled: boolean;
+  cafe_id: string;
+  cafe_slug: string;
+  headline_reason: string;
+  highlights: string[];
+  updated_at?: number;
+}
+
+export interface ReferralPolicyConfig {
+  enabled: boolean;
+  referrer_points: number;
+  referee_points: number;
+  headline: string;
+  description: string;
+}
+
+export type CrowdLevel = 'quiet' | 'moderate' | 'crowded';
+
+export interface CrowdReportItem {
+  id: number;
+  crowd_level: CrowdLevel;
+  note: string;
+  reporter_name: string;
+  created_at: number;
+}
+
+export interface CrowdStatusSummary {
+  cafe_key: string;
+  current_level: CrowdLevel | null;
+  last_updated_at: number | null;
+  report_count_24h: number;
+  breakdown: Record<CrowdLevel, number>;
+  recent_reports: CrowdReportItem[];
+  disclaimer: string;
+}
+
+export interface ExpenseRecord {
+  id: number;
+  cafe_name: string;
+  cafe_key: string;
+  category: string;
+  amount_inr: number;
+  spent_at: number;
+  notes: string;
+  created_at: number;
+}
+
+export interface ExpenseSummary {
+  today_inr: number;
+  week_inr: number;
+  month_inr: number;
+  total_inr: number;
+  daily_series: Array<{ date: string; label: string; amount_inr: number }>;
+}
+
+export interface StudyCommunityPost {
+  id: number;
+  user_id: string;
+  author_name: string;
+  title: string;
+  body: string;
+  area: string;
+  cafe_key: string;
+  cafe_name: string;
+  tag: string;
+  moderation_status: 'published' | 'flagged' | 'hidden';
+  reports_count: number;
+  helpful_count: number;
+  created_at: number;
+}
+
+export interface ReferralClaimItem {
+  id: number;
+  referee_name: string;
+  referrer_points: number;
+  created_at: number;
+}
+
+export interface ReferralSummary {
+  referral_code: string;
+  share_url: string;
+  referrals_count: number;
+  total_points_earned: number;
+  already_claimed: boolean;
+  policy: ReferralPolicyConfig;
+  claims: ReferralClaimItem[];
+}
+
+export interface AskCafeDeskResponse {
+  answer: string;
+  followUpTips: string[];
+  cafes: LocationItem[];
+  groundedCount: number;
+}
+
 

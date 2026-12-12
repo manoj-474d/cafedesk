@@ -69,6 +69,12 @@ const SharedCollectionPage = lazy(() =>
 const PartnerPortalPage = lazy(() =>
   import('./pages/PartnerPortalPage').then((m) => ({ default: m.PartnerPortalPage }))
 );
+const AskCafeDeskPage = lazy(() =>
+  import('./pages/AskCafeDeskPage').then((m) => ({ default: m.AskCafeDeskPage }))
+);
+const StudyCommunityPage = lazy(() =>
+  import('./pages/StudyCommunityPage').then((m) => ({ default: m.StudyCommunityPage }))
+);
 const NotFoundPage = lazy(() =>
   import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage }))
 );
@@ -148,6 +154,9 @@ function AppRoutes() {
             <Route path="/locations/:slug" element={<LocationDetailPage />} />
             <Route path="/cafe/:id" element={<LocationDetailPage />} />
             <Route path="/finder" element={<CafeFinderPage />} />
+            <Route path="/ask" element={<AskCafeDeskPage />} />
+            <Route path="/community" element={<StudyCommunityPage />} />
+            <Route path="/study-community" element={<StudyCommunityPage />} />
             <Route path="/guides" element={<GuidesPage />} />
             <Route path="/guides/:slug" element={<GuideDetailPage />} />
             <Route path="/pricing" element={<PricingPage />} />

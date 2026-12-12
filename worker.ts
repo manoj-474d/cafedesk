@@ -12,9 +12,15 @@ import type { CafeMode } from './src/config/constants.ts';
 import { BENGALURU_REGIONS, classifyGooglePlaceCategory } from './src/config/localities.ts';
 import {
   buildWorkerFallbackSettings,
+  getWorkerCatalogAndSettings,
   handleWorkerAdminAndBootstrapRoutes,
+  requireWorkerAdmin,
   type AdminWorkerEnv,
 } from './server/workerAdmin.ts';
+import {
+  fetchWorkerSavedCafes,
+  handleWorkerUpgradeRoutes,
+} from './server/workerUpgradeRoutes.ts';
 import {
   generateWorkerRobotsTxt,
   generateWorkerSitemapXml,
@@ -36,6 +42,8 @@ interface WorkerEnv extends AdminWorkerEnv {
   GOOGLE_PLACES_API_KEY?: string;
   GOOGLE_MAPS_API_KEY?: string;
   VITE_GOOGLE_MAPS_API_KEY?: string;
+  GEMINI_API_KEY?: string;
+  APP_URL?: string;
 }
 
 interface WorkerSessionPayload {
@@ -944,24 +952,29 @@ async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Resp
         return new Response('Not found', { status: 404 });
       }
 
-      // 2. Fast pass-through for static Vite assets, images, fonts & manifest files
+      // 2. Fast pass-through for static Vite assets, images, fonts, PWA & manifest files
       const isStaticAssetPath =
         pathname !== '/robots.txt' &&
         pathname !== '/sitemap.xml' &&
         (pathname.startsWith('/assets/') ||
           pathname.startsWith('/src/assets/') ||
-          /\.(?:js|mjs|css|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|eot|json|map|txt|pdf|avif|xml)$/i.test(
+          pathname === '/offline.html' ||
+          /\.(?:js|mjs|css|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|eot|json|webmanifest|map|txt|pdf|avif|xml)$/i.test(
             pathname
           ));
 
       if (isStaticAssetPath) {
         const assetRes = await env.ASSETS.fetch(request);
         const secureRes = new Response(assetRes.body, assetRes);
-        if (assetRes.ok && !secureRes.headers.has('Cache-Control')) {
-          if (pathname.startsWith('/assets/') && !pathname.startsWith('/assets/cafes/')) {
-            secureRes.headers.set('Cache-Control', 'public, max-age=31536000, immutable');
-          } else {
-            secureRes.headers.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+        if (assetRes.ok) {
+          if (pathname === '/sw.js' || pathname === '/registerSW.js' || pathname === '/manifest.webmanifest') {
+            secureRes.headers.set('Cache-Control', 'no-cache');
+          } else if (!secureRes.headers.has('Cache-Control')) {
+            if (pathname.startsWith('/assets/') && !pathname.startsWith('/assets/cafes/')) {
+              secureRes.headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+            } else {
+              secureRes.headers.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+            }
           }
         }
         applySecurityHeaders(secureRes.headers, isHttps);
@@ -1320,6 +1333,33 @@ async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Resp
 
       await ensureSupabaseProfileExists(env, sessionPayload);
       const sessionToken = await signJsonToken(secret, sessionPayload);
+      const savedCafes = await fetchWorkerSavedCafes(
+        env,
+        {
+          cleanStr,
+          jsonResponse,
+          supabaseServiceRest,
+          resolveWorkerUser,
+          loadCatalogAndSettings: (e) =>
+            getWorkerCatalogAndSettings(e, {
+              cleanStr,
+              getSupabaseConfig,
+              getSigningSecret,
+              jsonResponse,
+              parseCookies,
+              buildCookieHeader,
+              signJsonToken,
+              verifyJsonToken,
+              supabaseServiceRest,
+              randomHex,
+              timingSafeEqualStr,
+            }),
+          resolveSubscriptionForUser: async (e, s, bt) =>
+            (await fetchUserSubscriptionFromSupabase(e, s as WorkerSessionPayload, bt, plans)).subscription,
+          requireAdmin: async () => ({ ok: false, response: new Response('Forbidden', { status: 403 }) }),
+        },
+        sessionPayload.sub
+      );
 
       return jsonResponse(
         request,
@@ -1328,7 +1368,7 @@ async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Resp
           authenticated: true,
           user: buildWorkerUserProfile(sessionPayload),
           subscription,
-          savedCafes: [],
+          savedCafes,
           collections: [],
           csrfToken: randomHex(16),
           sessionToken,
@@ -1364,11 +1404,38 @@ async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Resp
           [buildCookieHeader(USER_SESSION_COOKIE, '', 0, isHttps)]
         );
       }
+      const savedCafes = await fetchWorkerSavedCafes(
+        env,
+        {
+          cleanStr,
+          jsonResponse,
+          supabaseServiceRest,
+          resolveWorkerUser,
+          loadCatalogAndSettings: (e) =>
+            getWorkerCatalogAndSettings(e, {
+              cleanStr,
+              getSupabaseConfig,
+              getSigningSecret,
+              jsonResponse,
+              parseCookies,
+              buildCookieHeader,
+              signJsonToken,
+              verifyJsonToken,
+              supabaseServiceRest,
+              randomHex,
+              timingSafeEqualStr,
+            }),
+          resolveSubscriptionForUser: async (e, s, bt) =>
+            (await fetchUserSubscriptionFromSupabase(e, s as WorkerSessionPayload, bt, plans)).subscription,
+          requireAdmin: async () => ({ ok: false, response: new Response('Forbidden', { status: 403 }) }),
+        },
+        resolved.session.sub
+      );
       return jsonResponse(request, env, {
         authenticated: true,
         user: buildWorkerUserProfile(resolved.session),
         subscription,
-        savedCafes: [],
+        savedCafes,
         collections: [],
         csrfToken: randomHex(16),
       });
@@ -2977,7 +3044,7 @@ async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Resp
       return jsonResponse(request, env, { cafe: sanitized, access });
     }
 
-    const adminOrBootstrapResponse = await handleWorkerAdminAndBootstrapRoutes(request, env, {
+    const adminBridge = {
       cleanStr,
       getSupabaseConfig,
       getSigningSecret,
@@ -2989,7 +3056,39 @@ async function handleWorkerFetch(request: Request, env: WorkerEnv): Promise<Resp
       supabaseServiceRest,
       randomHex,
       timingSafeEqualStr,
+    };
+
+    const upgradeResponse = await handleWorkerUpgradeRoutes(request, env, {
+      cleanStr,
+      jsonResponse,
+      supabaseServiceRest,
+      resolveWorkerUser,
+      loadCatalogAndSettings: (e) => getWorkerCatalogAndSettings(e, adminBridge),
+      resolveSubscriptionForUser: async (e, s, bt) => {
+        const plans = await fetchPlansFromSupabaseOrDefault(e);
+        const { subscription } = await fetchUserSubscriptionFromSupabase(
+          e,
+          s as WorkerSessionPayload,
+          bt,
+          plans
+        );
+        return subscription;
+      },
+      requireAdmin: async (req, e) => {
+        const res = await requireWorkerAdmin(req, e, adminBridge);
+        if (!res.ok) return { ok: false, response: res.response };
+        return { ok: true, username: res.admin.username };
+      },
     });
+    if (upgradeResponse) {
+      return upgradeResponse;
+    }
+
+    const adminOrBootstrapResponse = await handleWorkerAdminAndBootstrapRoutes(
+      request,
+      env,
+      adminBridge
+    );
     if (adminOrBootstrapResponse) {
       return adminOrBootstrapResponse;
     }

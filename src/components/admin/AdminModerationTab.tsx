@@ -1,17 +1,21 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
+  BookOpen,
   Camera,
   Check,
   FileText,
+  Flag,
   IndianRupee,
   Megaphone,
   MessageSquare,
   Search,
   ShieldCheck,
   Star,
+  Trash2,
   X,
 } from 'lucide-react';
 import { resolveApiUrl } from '../../context/AuthContext';
+import type { StudyCommunityPost } from '../../types/cms';
 import { safeExternalHttpUrl } from '../../utils/cafeHelpers';
 
 export interface AdminReviewQueueItem {
@@ -79,14 +83,66 @@ export function AdminModerationTab({
   csrfToken,
   onRefresh,
 }: AdminModerationTabProps) {
-  const [subTab, setSubTab] = useState<'reviews' | 'contributions' | 'promotions'>('reviews');
+  const [subTab, setSubTab] = useState<'reviews' | 'contributions' | 'promotions' | 'study_community'>('reviews');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>(
     'pending'
   );
+  const [communityFilter, setCommunityFilter] = useState<'all' | 'flagged' | 'published' | 'hidden'>('all');
+  const [communityPosts, setCommunityPosts] = useState<StudyCommunityPost[]>([]);
+  const [loadingCommunity, setLoadingCommunity] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+
+  const loadStudyCommunity = useCallback(async () => {
+    setLoadingCommunity(true);
+    try {
+      const res = await fetch(resolveApiUrl('/api/admin/study-community'), {
+        credentials: 'include',
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { posts?: StudyCommunityPost[] };
+        if (Array.isArray(data.posts)) setCommunityPosts(data.posts);
+      }
+    } finally {
+      setLoadingCommunity(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadStudyCommunity();
+  }, [loadStudyCommunity]);
+
+  const handleCommunityAction = async (
+    id: number,
+    status: 'published' | 'hidden' | 'delete'
+  ) => {
+    setBusyKey(`sc-${id}`);
+    setErrorMsg('');
+    setFeedback('');
+    try {
+      const res = await fetch(resolveApiUrl(`/api/admin/study-community/${id}`), {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', 'x-csrf-token': csrfToken },
+        body: JSON.stringify({ status }),
+      });
+      if (!res.ok) {
+        const d = (await res.json().catch(() => ({}))) as { error?: string };
+        setErrorMsg(d.error || 'Could not moderate Study Community post.');
+      } else {
+        setFeedback(
+          status === 'delete'
+            ? `Study Community post #${id} deleted.`
+            : `Study Community post #${id} marked ${status}.`
+        );
+        await loadStudyCommunity();
+      }
+    } finally {
+      setBusyKey(null);
+    }
+  };
 
   const handleReviewAction = async (
     id: number,
@@ -173,6 +229,9 @@ export function AdminModerationTab({
   const pendingReviewsCount = reviews.filter((r) => r.moderation_status === 'pending').length;
   const pendingContribsCount = contributions.filter((c) => c.moderation_status === 'pending').length;
   const pendingPromosCount = promotions.filter((p) => p.status === 'pending').length;
+  const flaggedCommunityCount = communityPosts.filter(
+    (p) => p.moderation_status === 'flagged' || p.reports_count > 0
+  ).length;
 
   const q = searchQuery.trim().toLowerCase();
   const filteredReviews = reviews.filter((r) => {
@@ -192,6 +251,13 @@ export function AdminModerationTab({
   const filteredPromos = promotions.filter((p) => {
     if (!q) return true;
     return `${p.cafe_name} ${p.title} ${p.area} ${p.badge_label}`.toLowerCase().includes(q);
+  });
+  const filteredCommunity = communityPosts.filter((p) => {
+    if (communityFilter !== 'all' && p.moderation_status !== communityFilter) return false;
+    if (!q) return true;
+    return `${p.title} ${p.body} ${p.author_name} ${p.area} ${p.cafe_name} ${p.tag}`
+      .toLowerCase()
+      .includes(q);
   });
 
   return (
@@ -266,6 +332,24 @@ export function AdminModerationTab({
               </span>
             )}
           </button>
+
+          <button
+            type="button"
+            onClick={() => setSubTab('study_community')}
+            className={`min-h-[40px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-2 border transition-colors ${
+              subTab === 'study_community'
+                ? 'bg-[#1c1613] text-white border-[#1c1613]'
+                : 'bg-white text-[#0f172a] border-[#e2e8f0] hover:border-[#b45309]'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Study Community ({communityPosts.length})</span>
+            {flaggedCommunityCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded bg-[#991b1b] text-white text-[10px] font-mono-data">
+                {flaggedCommunityCount}
+              </span>
+            )}
+          </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -283,7 +367,7 @@ export function AdminModerationTab({
             />
           </div>
 
-          {subTab !== 'promotions' && (
+          {(subTab === 'reviews' || subTab === 'contributions') && (
             <div className="flex items-center gap-1.5 bg-white border border-[#e2e8f0] rounded-xl p-1 text-xs">
               {(['pending', 'approved', 'rejected', 'all'] as const).map((st) => (
                 <button
@@ -292,6 +376,25 @@ export function AdminModerationTab({
                   onClick={() => setStatusFilter(st)}
                   className={`min-h-[32px] px-3 rounded-lg font-semibold capitalize transition-colors ${
                     statusFilter === st
+                      ? 'bg-[#b45309] text-white'
+                      : 'text-[#475569] hover:text-[#0f172a]'
+                  }`}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {subTab === 'study_community' && (
+            <div className="flex items-center gap-1.5 bg-white border border-[#e2e8f0] rounded-xl p-1 text-xs">
+              {(['all', 'flagged', 'published', 'hidden'] as const).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setCommunityFilter(st)}
+                  className={`min-h-[32px] px-3 rounded-lg font-semibold capitalize transition-colors ${
+                    communityFilter === st
                       ? 'bg-[#b45309] text-white'
                       : 'text-[#475569] hover:text-[#0f172a]'
                   }`}
@@ -561,6 +664,99 @@ export function AdminModerationTab({
                       Reject
                     </button>
                   )}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* STUDY COMMUNITY MODERATION */}
+      {subTab === 'study_community' && (
+        <div className="space-y-3">
+          {loadingCommunity ? (
+            <div className="bg-white rounded-2xl border border-[#e2e8f0] p-8 text-center text-xs text-[#475569]">
+              Loading Study Community posts...
+            </div>
+          ) : filteredCommunity.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-[#e2e8f0] p-8 text-center text-xs text-[#475569]">
+              No Study Community posts match the &ldquo;{communityFilter}&rdquo; filter.
+            </div>
+          ) : (
+            filteredCommunity.map((post) => (
+              <div
+                key={post.id}
+                className="bg-white rounded-2xl border border-[#e2e8f0] p-5 flex flex-col md:flex-row md:items-start justify-between gap-4"
+              >
+                <div className="space-y-2 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="font-bold text-sm text-[#0f172a]">{post.title}</span>
+                    <span className="px-2 py-0.5 rounded-md bg-[#faf7f2] border border-[#e6ddd0] text-[#5c4e45] font-semibold">
+                      {post.tag}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-[#eff6ff] text-[#1e40af] font-semibold">
+                      {post.area}
+                    </span>
+                    {post.cafe_name && (
+                      <span className="text-[#1b4d3e] font-semibold">{post.cafe_name}</span>
+                    )}
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[11px] font-semibold capitalize ${
+                        post.moderation_status === 'published'
+                          ? 'bg-[#ecfdf5] text-[#1b4d3e]'
+                          : post.moderation_status === 'hidden'
+                          ? 'bg-[#f1f5f9] text-[#475569]'
+                          : 'bg-[#fef2f2] text-[#991b1b]'
+                      }`}
+                    >
+                      {post.moderation_status}
+                    </span>
+                    {post.reports_count > 0 && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#fef2f2] border border-[#fecaca] text-[#991b1b] font-mono-data font-semibold">
+                        <Flag className="w-3 h-3" aria-hidden="true" />
+                        {post.reports_count} report{post.reports_count === 1 ? '' : 's'}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-sm text-[#0f172a] leading-relaxed">{post.body}</p>
+                  <p className="text-xs text-[#475569]">
+                    Posted by <strong>{post.author_name}</strong> ·{' '}
+                    {new Date(post.created_at).toLocaleDateString('en-IN')}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {post.moderation_status !== 'published' && (
+                    <button
+                      type="button"
+                      disabled={busyKey === `sc-${post.id}`}
+                      onClick={() => void handleCommunityAction(post.id, 'published')}
+                      className="min-h-[40px] px-3.5 rounded-xl bg-[#1b4d3e] hover:bg-[#143a2f] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                    >
+                      <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Publish</span>
+                    </button>
+                  )}
+                  {post.moderation_status !== 'hidden' && (
+                    <button
+                      type="button"
+                      disabled={busyKey === `sc-${post.id}`}
+                      onClick={() => void handleCommunityAction(post.id, 'hidden')}
+                      className="min-h-[40px] px-3.5 rounded-xl bg-[#fffbeb] border border-[#fde68a] hover:bg-[#fef3c7] text-[#92400e] text-xs font-semibold inline-flex items-center gap-1.5"
+                    >
+                      <X className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Hide</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={busyKey === `sc-${post.id}`}
+                    onClick={() => void handleCommunityAction(post.id, 'delete')}
+                    className="min-h-[40px] px-3.5 rounded-xl bg-[#fef2f2] border border-[#fecaca] hover:bg-[#fee2e2] text-[#991b1b] text-xs font-semibold inline-flex items-center gap-1.5"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Delete</span>
+                  </button>
                 </div>
               </div>
             ))

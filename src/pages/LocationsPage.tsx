@@ -1977,7 +1977,7 @@ export function LocationsPage() {
               </button>
             );
           })}
-          <div className="flex items-center gap-1.5 ml-auto">
+          <div className="flex items-center gap-1.5 sm:ml-auto">
             <label htmlFor="quick-custom-max-price" className="text-[11px] font-medium text-[#5c4e45]">
               Custom Max ₹:
             </label>
@@ -1998,7 +1998,7 @@ export function LocationsPage() {
                 }
               }}
               placeholder="e.g. 250"
-              className="w-24 h-8 px-2.5 rounded-lg border border-[#d6cbba] bg-[#faf7f2] text-xs font-semibold text-[#1c1613]"
+              className="w-24 h-10 px-2.5 rounded-lg border border-[#d6cbba] bg-[#faf7f2] text-xs font-semibold text-[#1c1613]"
             />
           </div>
         </div>

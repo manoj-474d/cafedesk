@@ -1256,6 +1256,16 @@ export function resolveWorkerRouteSeoHtmlPayload(
       desc: 'Answer a few quick preferences to discover your best-matched Bengaluru cafe for work, study, dates, or affordable coffee.',
       h1: 'Interactive Bengaluru Cafe Finder',
     },
+    '/ask': {
+      title: `Ask CafeDesk AI – Smart Bengaluru Cafe Assistant | ${settings.brand_name}`,
+      desc: 'Ask conversational questions to find quiet study cafes, affordable coffee under ₹200, Wi-Fi speeds, and charging sockets around Bengaluru.',
+      h1: 'Ask CafeDesk Bengaluru Assistant',
+    },
+    '/community': {
+      title: `Study Community – Cafe Tips & Peer Notes | ${settings.brand_name}`,
+      desc: 'Share and browse practical study spots, Wi-Fi checks, socket notes, and budget cafe tips from students and remote workers in Bengaluru.',
+      h1: 'Bengaluru Study Community',
+    },
     '/pricing': {
       title: `Plans & Pricing – ${settings.brand_name}`,
       desc: 'Explore Bengaluru cafes free forever, or upgrade to Cafe Desk Plus for full menus, budget filters, comparisons, and exclusive deals.',

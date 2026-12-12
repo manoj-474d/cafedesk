@@ -12,6 +12,7 @@ import {
   Map as MapIcon,
   MapPin,
   MessageCircle,
+  MessageSquare,
   Plug,
   PlusCircle,
   Quote,
@@ -20,7 +21,6 @@ import {
   Sparkles,
   Users,
   Utensils,
-  VolumeX,
   Wifi,
 } from 'lucide-react';
 import {
@@ -847,17 +847,19 @@ export function HomePage() {
         const legacyHeroHeadings = new Set([
           'Find Your Perfect Cafe in Bengaluru.',
           'Find Your Perfect Workspace.',
+          'Find Your Perfect Cafe. Work, Study & Relax.',
           'Best Cafes in Bengaluru — Coffee, Tea & Wi-Fi Spaces.',
         ]);
         const heroHeading =
           !settings.hero_tagline || legacyHeroHeadings.has(settings.hero_tagline)
-            ? 'Find Your Perfect Cafe. Work, Study & Relax.'
+            ? 'Find Your Perfect Cafe.'
             : settings.hero_tagline;
         const heroSub =
           !settings.hero_subtitle ||
           settings.hero_subtitle.startsWith("Discover Bengaluru's cafes for affordable coffee") ||
-          settings.hero_subtitle === 'Discover cafes to work, study, meet and relax.'
-            ? 'Discover affordable, laptop-friendly cafes around Bengaluru.'
+          settings.hero_subtitle === 'Discover cafes to work, study, meet and relax.' ||
+          settings.hero_subtitle === 'Discover affordable, laptop-friendly cafes around Bengaluru.'
+            ? 'Discover the best places to study, work, relax and enjoy coffee around Bengaluru.'
             : settings.hero_subtitle;
 
         return (
@@ -881,12 +883,12 @@ export function HomePage() {
               </div>
             )}
 
-            <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-8 pb-10 sm:pt-14 sm:pb-14">
+            <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-7 pb-9 sm:pt-14 sm:pb-14">
               <div className="max-w-3xl space-y-4 sm:space-y-5">
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#f59e0b]">
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#f59e0b]">
                   {settings.hero_kicker && settings.hero_kicker !== 'Bengaluru Work & Study Cafes'
                     ? settings.hero_kicker
-                    : 'Bengaluru Cafe Discovery Platform'}
+                    : 'Bengaluru · Mobile-First Cafe Discovery'}
                 </p>
 
                 <h1 className="font-serif-display text-3xl sm:text-5xl lg:text-[3.5rem] font-bold leading-[1.08] tracking-tight text-white text-balance">
@@ -897,36 +899,36 @@ export function HomePage() {
                   {heroSub}
                 </p>
 
-                {/* Primary Action Buttons */}
-                <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-3 pt-2">
+                {/* Mobile-First One-Handed Action Row */}
+                <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 sm:gap-3 pt-1">
                   <button
                     type="button"
                     onClick={handleFindNearMe}
-                    className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#b45309] hover:bg-[#92400e] text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap"
+                    className="inline-flex items-center justify-center gap-2 min-h-[46px] px-4 sm:px-5 py-2.5 rounded-xl bg-[#b45309] hover:bg-[#92400e] text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap"
                   >
                     <LocateFixed className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>{settings.hero_cta_secondary_label || 'Find Near Me'}</span>
                   </button>
 
                   <Link
-                    to="/discover"
-                    className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-white hover:bg-[#faf7f2] text-[#1c1613] text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap"
+                    to="/ask"
+                    className="inline-flex items-center justify-center gap-2 min-h-[46px] px-4 sm:px-5 py-2.5 rounded-xl bg-white hover:bg-[#faf7f2] text-[#1c1613] text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap"
                   >
-                    <span>{settings.hero_cta_primary_label || 'Explore Cafes'}</span>
-                    <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <MessageSquare className="w-4 h-4 text-[#b45309] shrink-0" aria-hidden="true" />
+                    <span>Ask CafeDesk</span>
                   </Link>
 
                   <Link
                     to="/finder"
-                    className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap"
+                    className="inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 sm:px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap"
                   >
                     <SlidersHorizontal className="w-4 h-4 text-[#f59e0b] shrink-0" aria-hidden="true" />
-                    <span>Find My Perfect Cafe</span>
+                    <span>Smart Match</span>
                   </Link>
 
                   <Link
                     to="/discover?view=map"
-                    className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap"
+                    className="inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 sm:px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap"
                   >
                     <MapIcon className="w-4 h-4 text-[#f59e0b] shrink-0" aria-hidden="true" />
                     <span>{settings.hero_cta_tertiary_label || 'Cafe Map'}</span>
@@ -935,7 +937,7 @@ export function HomePage() {
               </div>
 
               {/* Integrated Warm Search Card */}
-              <div className="mt-7 sm:mt-9 rounded-2xl bg-white text-[#1c1613] border border-[#e6ddd0] shadow-xs p-4 sm:p-6 space-y-4">
+              <div className="mt-6 sm:mt-9 rounded-2xl bg-white text-[#1c1613] border border-[#e6ddd0] shadow-xs p-4 sm:p-6 space-y-4">
                 <form
                   onSubmit={handleQuickSearch}
                   aria-label="Smart food and cafe discovery search"
@@ -946,7 +948,7 @@ export function HomePage() {
                       htmlFor="home-search-q"
                       className="block text-xs font-medium text-[#5c4e45] mb-1.5"
                     >
-                      Search cafes, locations, coffee, food or facilities
+                      Smart Cafe Search
                     </label>
                     <CafeAutocompleteSearch
                       id="home-search-q"
@@ -956,7 +958,7 @@ export function HomePage() {
                         trackPlatformEvent('search_performed', q, '/discover');
                         navigate(`/discover?q=${encodeURIComponent(q)}&live=1`);
                       }}
-                      placeholder="Search cafes, locations, coffee, food or facilities..."
+                      placeholder="Search coffee, cafes, areas, food..."
                     />
                   </div>
 
@@ -1141,14 +1143,142 @@ export function HomePage() {
           </section>
         );
 
-      case 'locations':
+      case 'locations': {
+        const cotw = settings.cafe_of_the_week;
+        const featuredWeekCafe =
+          cotw && cotw.enabled !== false
+            ? effectiveLocations.find(
+                (l) =>
+                  (cotw.cafe_slug && l.slug === cotw.cafe_slug) ||
+                  (cotw.cafe_id && l.id === cotw.cafe_id)
+              ) || effectiveLocations.find((l) => l.featured && l.photos_approved && l.photos.length > 0)
+            : null;
+        const featuredWeekPhoto =
+          featuredWeekCafe && featuredWeekCafe.photos_approved && featuredWeekCafe.photos.length > 0
+            ? featuredWeekCafe.photos[0]
+            : null;
+
         return (
           <div key="locations">
-            {/* Local Discovery Categories + Find My Work Mood + Budget Finder + Collections */}
+            {/* Local Discovery Categories + Cafe of the Week + Ask CafeDesk + Find My Perfect Cafe */}
             <section
               aria-labelledby="home-locations-heading"
-              className="max-w-7xl mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-12"
+              className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-14 space-y-10 sm:space-y-12"
             >
+              {/* Ask CafeDesk & Study Community Mobile-First Launch Row */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <Link
+                  to="/ask"
+                  className="p-5 rounded-2xl bg-[#1c1613] text-[#faf7f2] hover:bg-[#312722] flex items-center justify-between gap-4 transition-colors"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <p className="text-xs font-semibold text-[#f59e0b]">
+                      AI Discovery Assistant
+                    </p>
+                    <h2 className="font-serif-display text-xl sm:text-2xl font-bold text-white">
+                      Ask CafeDesk
+                    </h2>
+                    <p className="text-xs sm:text-sm text-[#d6cbba] line-clamp-2">
+                      Ask for quiet study corners near Jalahalli, budget cafes under ₹200, or
+                      laptop-friendly spots with sockets.
+                    </p>
+                  </div>
+                  <ArrowRight className="w-5 h-5 text-[#f59e0b] shrink-0" aria-hidden="true" />
+                </Link>
+
+                <Link
+                  to="/community"
+                  className="p-5 rounded-2xl bg-white border border-[#e6ddd0] hover:border-[#b45309] flex items-center justify-between gap-4 transition-colors"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <p className="text-xs font-semibold text-[#1b4d3e]">
+                      Peer Tips &amp; Check-Ins
+                    </p>
+                    <h2 className="font-serif-display text-xl sm:text-2xl font-bold text-[#1c1613]">
+                      Study Community
+                    </h2>
+                    <p className="text-xs sm:text-sm text-[#5c4e45] line-clamp-2">
+                      Browse real Wi-Fi notes, socket updates, and affordable picks shared by
+                      Bengaluru students and remote workers.
+                    </p>
+                  </div>
+                  <ArrowRight className="w-5 h-5 text-[#b45309] shrink-0" aria-hidden="true" />
+                </Link>
+              </div>
+
+              {/* Admin-Configurable Cafe of the Week Spotlight */}
+              {featuredWeekCafe && (
+                <div className="rounded-2xl bg-white border border-[#e6ddd0] overflow-hidden shadow-xs grid grid-cols-1 lg:grid-cols-12 items-stretch">
+                  {featuredWeekPhoto && (
+                    <Link
+                      to={getCafeDetailRoute(featuredWeekCafe.slug, authenticated)}
+                      className="lg:col-span-5 block relative aspect-[16/10] lg:aspect-auto lg:min-h-[260px] bg-[#f3ede3]"
+                    >
+                      <ResilientPhoto
+                        src={featuredWeekPhoto}
+                        alt={`${featuredWeekCafe.name} in ${featuredWeekCafe.area}, Bengaluru`}
+                        width={800}
+                        height={520}
+                        className="w-full h-full"
+                        imgClassName="w-full h-full object-cover"
+                      />
+                    </Link>
+                  )}
+                  <div
+                    className={`${
+                      featuredWeekPhoto ? 'lg:col-span-7' : 'lg:col-span-12'
+                    } p-5 sm:p-7 flex flex-col justify-between space-y-4`}
+                  >
+                    <div className="space-y-2">
+                      <p className="text-xs font-semibold text-[#b45309]">
+                        Cafe of the Week · {featuredWeekCafe.area}
+                      </p>
+                      <h2 className="font-serif-display text-2xl sm:text-3xl font-bold text-[#1c1613]">
+                        {featuredWeekCafe.name}
+                      </h2>
+                      <p className="text-sm text-[#5c4e45] leading-relaxed">
+                        {cotw?.headline_reason || featuredWeekCafe.verdict}
+                      </p>
+                      {(cotw?.highlights && cotw.highlights.length > 0) && (
+                        <p className="text-xs font-medium text-[#1b4d3e]">
+                          {cotw.highlights.join(' · ')}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="pt-3 border-t border-[#e6ddd0] flex flex-wrap items-center justify-between gap-3">
+                      <div className="text-xs text-[#5c4e45] flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        {featuredWeekCafe.avg_cost_per_person !== null && (
+                          <span className="font-mono-data tabular-nums font-semibold text-[#1c1613]">
+                            ~₹{featuredWeekCafe.avg_cost_per_person} avg
+                          </span>
+                        )}
+                        {featuredWeekCafe.wifi_available === 'yes' && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span>Wi-Fi Available</span>
+                          </>
+                        )}
+                        {featuredWeekCafe.laptop_friendly && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span>Laptop-Friendly</span>
+                          </>
+                        )}
+                      </div>
+
+                      <Link
+                        to={getCafeDetailRoute(featuredWeekCafe.slug, authenticated)}
+                        className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-xl bg-[#1c1613] hover:bg-[#b45309] text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap"
+                      >
+                        <span>View Details</span>
+                        <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Compact Explore Cafe Option + Local Food & Workspace Category Shortcuts */}
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1156,12 +1286,12 @@ export function HomePage() {
                     to="/discover"
                     className="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#b45309] hover:bg-[#92400e] text-white text-sm font-semibold transition-colors"
                   >
-                    <span>Explore Cafe</span>
+                    <span>Explore All Cafes</span>
                     <ArrowRight className="w-4 h-4" aria-hidden="true" />
                   </Link>
                   <Link
                     to="/discover?nearby=1"
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1b4d3e] hover:underline"
+                    className="inline-flex items-center gap-1.5 min-h-[44px] text-xs font-semibold text-[#1b4d3e] hover:underline"
                   >
                     <LocateFixed className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Discover live shops &amp; cafes nearby &rarr;</span>
@@ -1177,7 +1307,7 @@ export function HomePage() {
                       <Link
                         key={cat.id}
                         to={cat.id === 'all' ? '/discover' : `/discover?category=${cat.id}`}
-                        className="min-h-[42px] px-2.5 py-2 rounded-xl bg-[#faf7f2] hover:bg-[#fef3c7] border border-[#e6ddd0] hover:border-[#b45309]/50 text-xs font-semibold text-[#1c1613] flex items-center justify-center text-center transition-colors"
+                        className="min-h-[44px] px-2.5 py-2 rounded-xl bg-[#faf7f2] hover:bg-[#fef3c7] border border-[#e6ddd0] hover:border-[#b45309]/50 text-xs font-semibold text-[#1c1613] flex items-center justify-center text-center transition-colors"
                       >
                         {cat.label}
                       </Link>
@@ -1965,6 +2095,7 @@ export function HomePage() {
             </section>
           </div>
         );
+      }
 
       case 'experience':
         if (!settings.editorial_gallery || settings.editorial_gallery.length === 0) return null;

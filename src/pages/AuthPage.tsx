@@ -76,11 +76,32 @@ export function AuthPage() {
     nextPath.startsWith('/discover') ||
     nextPath.startsWith('/cafe-finder');
 
+  const queryRef = (searchParams.get('ref') || '').trim().toUpperCase();
+  const [pendingRefCode, setPendingRefCode] = useState<string>(() => {
+    if (queryRef && queryRef.length >= 4) return queryRef;
+    try {
+      return (localStorage.getItem('cafedesk_pending_ref') || '').trim().toUpperCase();
+    } catch {
+      return '';
+    }
+  });
+
   useEffect(() => {
     if (isSafeInternalNextPath(queryNext)) {
       savePendingAuthNext(queryNext!);
     }
   }, [queryNext]);
+
+  useEffect(() => {
+    if (queryRef && queryRef.length >= 4 && queryRef.length <= 24) {
+      setPendingRefCode(queryRef);
+      try {
+        localStorage.setItem('cafedesk_pending_ref', queryRef);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  }, [queryRef]);
 
   useEffect(() => {
     trackPlatformEvent('login_page_view', isCafeRedirect ? 'cafe_gate' : initialMode, routerLocation.pathname, {
@@ -856,6 +877,13 @@ export function AuthPage() {
         {isCafeRedirect && (mode === 'login' || mode === 'signup') && (
           <div className="rounded-xl bg-[#fffbeb] border border-[#fde68a] px-3.5 py-2.5 text-left text-xs text-[#92400e] font-medium">
             After signing in, you&apos;ll continue directly to your selected Bengaluru cafe page.
+          </div>
+        )}
+
+        {pendingRefCode && (mode === 'login' || mode === 'signup') && (
+          <div className="rounded-xl bg-[#ecfdf5] border border-[#a7f3d0] px-3.5 py-2.5 text-left text-xs text-[#1b4d3e] font-medium">
+            Referral code <span className="font-mono-data font-bold">{pendingRefCode}</span> will be
+            applied automatically once you finish signing in.
           </div>
         )}
 

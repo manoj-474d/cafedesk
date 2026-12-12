@@ -467,11 +467,12 @@ function isFullAdminRole(role: AdminTokenPayload['role']): boolean {
   return role === 'super_admin' || role === 'admin';
 }
 
-async function requireWorkerAdmin(
+export async function requireWorkerAdmin<TEnv extends AdminWorkerEnv>(
   request: Request,
-  env: AdminWorkerEnv,
-  bridge: WorkerHelperBridge
+  env: TEnv,
+  rawBridge: WorkerHelperBridge<TEnv>
 ): Promise<{ ok: true; admin: AdminTokenPayload } | { ok: false; response: Response }> {
+  const bridge = rawBridge as unknown as WorkerHelperBridge<AdminWorkerEnv>;
   const isHttps = new URL(request.url).protocol === 'https:';
   const admin = await resolveAuthenticatedWorkerAdmin(request, env, bridge);
   if (!admin) {
@@ -527,9 +528,10 @@ export function buildWorkerFallbackSettings(): SiteSettings {
     instagram_handle: SITE_CONFIG.instagramHandle,
     twitter_url: 'https://x.com/cafedesk_space',
     linkedin_url: 'https://linkedin.com/company/cafedesk',
-    hero_kicker: 'Bengaluru · Cafe & Workspace Discovery Platform',
-    hero_tagline: 'Find Your Perfect Cafe. Work, Study & Relax.',
-    hero_subtitle: 'Discover affordable, laptop-friendly cafes around Bengaluru.',
+    hero_kicker: 'Bengaluru · Mobile-First Cafe Discovery',
+    hero_tagline: 'Find Your Perfect Cafe.',
+    hero_subtitle:
+      'Discover the best places to study, work, relax and enjoy coffee around Bengaluru.',
     hero_image_url: '/src/assets/images/hero_cafedesk_interior_1794976059561.jpg',
     hero_bg_image_url: '/src/assets/images/hero_cafedesk_interior_1794976059561.jpg',
     hero_cta_primary_label: 'Explore Cafes',
@@ -596,6 +598,23 @@ export function buildWorkerFallbackSettings(): SiteSettings {
     notify_new_payment: true,
     notify_new_suggestion: true,
     notification_email: '',
+    cafe_of_the_week: {
+      enabled: true,
+      cafe_id: 'third-wave-indiranagar',
+      cafe_slug: 'third-wave-indiranagar',
+      headline_reason:
+        'Consistent high-speed Wi-Fi, wall plugs across study tables, and calm weekday mornings in Indiranagar.',
+      highlights: ['Wi-Fi Available', 'Charging Sockets', 'Study & Laptop Friendly'],
+      updated_at: 0,
+    },
+    referral_policy: {
+      enabled: true,
+      referrer_points: 50,
+      referee_points: 25,
+      headline: 'Invite friends to CafeDesk Bengaluru',
+      description:
+        'Share your referral link with classmates or teammates. Earn +50 Explorer Points when they join, and they get +25 bonus points.',
+    },
   };
 }
 
@@ -721,6 +740,27 @@ async function setCmsKvValue(
   return Boolean(res?.ok);
 }
 
+export async function getWorkerCatalogAndSettings<TEnv extends AdminWorkerEnv>(
+  env: TEnv,
+  rawBridge: WorkerHelperBridge<TEnv>
+): Promise<{ locations: LocationItem[]; settings: SiteSettings }> {
+  const bridge = rawBridge as unknown as WorkerHelperBridge<AdminWorkerEnv>;
+  const { url: sbUrl, publishableKey, serviceRoleKey } = bridge.getSupabaseConfig(env);
+  const kv = await fetchSupabaseKvMap(sbUrl, serviceRoleKey || publishableKey, [
+    'site_settings',
+    'cafes_catalog',
+  ]);
+  const defaults = buildWorkerFallbackSettings();
+  const storedSettings = (kv.get('site_settings') as Partial<SiteSettings> | undefined) || {};
+  const settings: SiteSettings = { ...defaults, ...storedSettings, bookings_enabled: false, notify_new_booking: false };
+  const storedLocations = (kv.get('cafes_catalog') as LocationItem[] | undefined) || null;
+  const locations =
+    Array.isArray(storedLocations) && storedLocations.length > 0
+      ? storedLocations
+      : buildDefaultWorkerLocations();
+  return { locations, settings };
+}
+
 async function sendRecoveryCodeEmailIfConfigured(
   env: AdminWorkerEnv,
   toEmail: string,
@@ -827,6 +867,7 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
     const mergedSettings: SiteSettings = { ...defaultSettings, ...storedSettings, bookings_enabled: false, notify_new_booking: false };
     if (
       mergedSettings.hero_tagline === 'Find Your Perfect Cafe in Bengaluru.' ||
+      mergedSettings.hero_tagline === 'Find Your Perfect Cafe. Work, Study & Relax.' ||
       mergedSettings.hero_tagline === 'Find Your Perfect Workspace.'
     ) {
       mergedSettings.hero_tagline = defaultSettings.hero_tagline;
@@ -834,6 +875,8 @@ export async function handleWorkerAdminAndBootstrapRoutes<TEnv extends AdminWork
     if (
       mergedSettings.hero_subtitle ===
         'Discover cafes to work, study, meet and relax.' ||
+      mergedSettings.hero_subtitle ===
+        'Discover affordable, laptop-friendly cafes around Bengaluru.' ||
       mergedSettings.hero_subtitle?.startsWith('Discover hidden gems')
     ) {
       mergedSettings.hero_subtitle = defaultSettings.hero_subtitle;

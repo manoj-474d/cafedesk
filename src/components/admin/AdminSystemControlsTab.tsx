@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { Activity, CheckCircle2, Cpu, Database, Save, Sliders, ToggleRight } from 'lucide-react';
+import { Activity, CheckCircle2, Cpu, Database, Gift, Save, Sliders, ToggleRight } from 'lucide-react';
 import { DEFAULT_FEATURE_FLAGS, DEFAULT_SCORING_CONFIG } from '../../config/constants';
-import type { FeatureFlags, ScoringConfig, SiteSettings } from '../../types/cms';
+import type { FeatureFlags, ReferralPolicyConfig, ScoringConfig, SiteSettings } from '../../types/cms';
 
 export interface AdminSystemHealthPayload {
   sqliteQuickCheck: boolean;
@@ -118,6 +118,17 @@ export function AdminSystemControlsTab({
       ...(settings.scoring_config?.confidence_weights || {}),
     },
   }));
+  const [referralPolicy, setReferralPolicy] = useState<ReferralPolicyConfig>(() => ({
+    enabled: settings.referral_policy?.enabled ?? true,
+    referrer_points: settings.referral_policy?.referrer_points ?? 50,
+    referee_points: settings.referral_policy?.referee_points ?? 25,
+    headline:
+      settings.referral_policy?.headline ||
+      'Invite friends to Bengaluru’s work & study cafe guide',
+    description:
+      settings.referral_policy?.description ||
+      'Earn Explorer Points every time a friend signs up with your link and unlocks CafeDesk.',
+  }));
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState('');
   const [errMsg, setErrMsg] = useState('');
@@ -131,10 +142,11 @@ export function AdminSystemControlsTab({
       ...settings,
       feature_flags: flags,
       scoring_config: scoring,
+      referral_policy: referralPolicy,
     });
     setSaving(false);
     if (ok) {
-      setSaveMsg('Feature controls and scoring weights saved live.');
+      setSaveMsg('Feature controls, scoring weights, and referral policy saved live.');
       await onRefreshSystem();
     } else {
       setErrMsg('Failed to save settings (Full Admin access required).');
@@ -376,6 +388,91 @@ export function AdminSystemControlsTab({
                 ))}
               </div>
             </div>
+          </div>
+        </section>
+
+        {/* Refer & Earn Program Policy */}
+        <section className="bg-white rounded-2xl border border-[#e2e8f0] p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Gift className="w-4 h-4 text-[#1b4d3e]" aria-hidden="true" />
+              <h2 className="font-serif-display text-xl font-bold text-[#0f172a]">
+                Refer &amp; Earn Explorer Policy
+              </h2>
+            </div>
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#0f172a] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={referralPolicy.enabled}
+                onChange={(e) =>
+                  setReferralPolicy((prev) => ({ ...prev, enabled: e.target.checked }))
+                }
+                className="w-4 h-4 accent-[#1b4d3e]"
+              />
+              <span>Referral Program Enabled</span>
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+            <label className="space-y-1">
+              <span className="block font-semibold text-[#475569]">Referrer Bonus (Points)</span>
+              <input
+                type="number"
+                min={0}
+                max={500}
+                value={referralPolicy.referrer_points}
+                onChange={(e) =>
+                  setReferralPolicy((prev) => ({
+                    ...prev,
+                    referrer_points: Math.max(0, Math.min(500, Number(e.target.value) || 0)),
+                  }))
+                }
+                className="w-full h-10 px-3 rounded-lg bg-[#f8fafc] border border-[#cbd5e1] font-mono-data text-sm text-[#0f172a]"
+              />
+            </label>
+
+            <label className="space-y-1">
+              <span className="block font-semibold text-[#475569]">Friend Welcome Bonus (Points)</span>
+              <input
+                type="number"
+                min={0}
+                max={500}
+                value={referralPolicy.referee_points}
+                onChange={(e) =>
+                  setReferralPolicy((prev) => ({
+                    ...prev,
+                    referee_points: Math.max(0, Math.min(500, Number(e.target.value) || 0)),
+                  }))
+                }
+                className="w-full h-10 px-3 rounded-lg bg-[#f8fafc] border border-[#cbd5e1] font-mono-data text-sm text-[#0f172a]"
+              />
+            </label>
+
+            <label className="space-y-1 sm:col-span-2">
+              <span className="block font-semibold text-[#475569]">Referral Headline</span>
+              <input
+                type="text"
+                maxLength={120}
+                value={referralPolicy.headline}
+                onChange={(e) =>
+                  setReferralPolicy((prev) => ({ ...prev, headline: e.target.value }))
+                }
+                className="w-full h-10 px-3 rounded-lg bg-[#f8fafc] border border-[#cbd5e1] text-sm text-[#0f172a]"
+              />
+            </label>
+
+            <label className="space-y-1 sm:col-span-2 lg:col-span-4">
+              <span className="block font-semibold text-[#475569]">Referral Description</span>
+              <input
+                type="text"
+                maxLength={320}
+                value={referralPolicy.description}
+                onChange={(e) =>
+                  setReferralPolicy((prev) => ({ ...prev, description: e.target.value }))
+                }
+                className="w-full h-10 px-3 rounded-lg bg-[#f8fafc] border border-[#cbd5e1] text-sm text-[#0f172a]"
+              />
+            </label>
           </div>
         </section>
 

@@ -50,6 +50,7 @@ import { registerCommunityRoutes } from './server/communityRoutes.ts';
 import { registerPersonalisationRoutes } from './server/personalisationRoutes.ts';
 import { registerOwnerPortalRoutes } from './server/ownerPortalRoutes.ts';
 import { registerAdminEcosystemRoutes } from './server/adminEcosystemRoutes.ts';
+import { registerAiAndCommunityUpgradeRoutes } from './server/aiAndCommunityUpgradeRoutes.ts';
 import {
   ACCESS_SECTION_KEYS,
   evaluateCafeAccess,
@@ -331,6 +332,7 @@ async function startServer() {
   registerPersonalisationRoutes(app);
   registerOwnerPortalRoutes(app);
   registerAdminEcosystemRoutes(app);
+  registerAiAndCommunityUpgradeRoutes(app);
 
   // ============================================================================
   // PUBLIC CMS PREVIEW & AUTH-GATED CAFE DETAILS API
@@ -2905,6 +2907,38 @@ async function startServer() {
         }
         return curSc;
       })(),
+      cafe_of_the_week:
+        b.cafe_of_the_week && typeof b.cafe_of_the_week === 'object'
+          ? {
+              enabled: Boolean(b.cafe_of_the_week.enabled),
+              cafe_id: cleanStr(b.cafe_of_the_week.cafe_id, 120),
+              cafe_slug: cleanStr(b.cafe_of_the_week.cafe_slug, 120),
+              headline_reason: cleanStr(b.cafe_of_the_week.headline_reason, 240),
+              highlights: Array.isArray(b.cafe_of_the_week.highlights)
+                ? b.cafe_of_the_week.highlights
+                    .map((h) => cleanStr(h, 60))
+                    .filter(Boolean)
+                    .slice(0, 5)
+                : current.cafe_of_the_week?.highlights || [],
+              updated_at: Date.now(),
+            }
+          : current.cafe_of_the_week,
+      referral_policy:
+        b.referral_policy && typeof b.referral_policy === 'object'
+          ? {
+              enabled: Boolean(b.referral_policy.enabled),
+              referrer_points: Math.max(
+                0,
+                Math.min(500, Math.round(Number(b.referral_policy.referrer_points ?? 50)))
+              ),
+              referee_points: Math.max(
+                0,
+                Math.min(500, Math.round(Number(b.referral_policy.referee_points ?? 25)))
+              ),
+              headline: cleanStr(b.referral_policy.headline, 120),
+              description: cleanStr(b.referral_policy.description, 320),
+            }
+          : current.referral_policy,
     };
 
     const db = getDb();

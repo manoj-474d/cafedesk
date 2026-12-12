@@ -670,6 +670,7 @@ export function AdminDashboardPage() {
           <AdminHomepageTab
             key={`hp-${settingsRevision}`}
             settings={cmsSettings}
+            locations={locations}
             media={media}
             csrfToken={admin.csrfToken}
             onMediaUploaded={(item) => setMedia((prev) => [item, ...prev])}

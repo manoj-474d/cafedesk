@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { ArrowDown, ArrowUp, Eye, EyeOff, Image as ImageIcon, Save } from 'lucide-react';
+import { ArrowDown, ArrowUp, Eye, EyeOff, Image as ImageIcon, Save, Star } from 'lucide-react';
 import type {
+  CafeOfTheWeekConfig,
   HomepageSectionConfig,
+  LocationItem,
   MediaAsset,
   SiteSettings,
 } from '../../types/cms';
@@ -9,6 +11,7 @@ import { MediaPickerModal } from './MediaPickerModal';
 
 interface AdminHomepageTabProps {
   settings: SiteSettings;
+  locations?: LocationItem[];
   media: MediaAsset[];
   csrfToken: string;
   onMediaUploaded: (item: MediaAsset) => void;
@@ -26,15 +29,42 @@ function toLocalDatetimeInput(val?: string): string {
 
 export function AdminHomepageTab({
   settings,
+  locations = [],
   media,
   csrfToken,
   onMediaUploaded,
   onSaveSettings,
 }: AdminHomepageTabProps) {
   const [form, setForm] = useState<SiteSettings>(settings);
+  const [highlightsDraft, setHighlightsDraft] = useState<string>(() =>
+    (settings.cafe_of_the_week?.highlights || []).join(', ')
+  );
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
   const [pickerTarget, setPickerTarget] = useState<'hero_image_url' | 'hero_bg_image_url' | null>(null);
+
+  const cafeOfTheWeek: CafeOfTheWeekConfig = form.cafe_of_the_week || {
+    enabled: false,
+    cafe_id: '',
+    cafe_slug: '',
+    headline_reason: '',
+    highlights: [],
+  };
+
+  const updateCafeOfWeek = (patch: Partial<CafeOfTheWeekConfig>) => {
+    setForm((prev) => ({
+      ...prev,
+      cafe_of_the_week: {
+        enabled: false,
+        cafe_id: '',
+        cafe_slug: '',
+        headline_reason: '',
+        highlights: [],
+        ...(prev.cafe_of_the_week || {}),
+        ...patch,
+      },
+    }));
+  };
 
   const sortedSections = [...form.homepage_sections].sort((a, b) => a.order - b.order);
 
@@ -62,7 +92,20 @@ export function AdminHomepageTab({
     e.preventDefault();
     setSaving(true);
     setStatusMsg('');
-    const ok = await onSaveSettings(form);
+    const parsedHighlights = highlightsDraft
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 5);
+    const payload: SiteSettings = {
+      ...form,
+      cafe_of_the_week: {
+        ...cafeOfTheWeek,
+        highlights: parsedHighlights,
+        updated_at: Date.now(),
+      },
+    };
+    const ok = await onSaveSettings(payload);
     setSaving(false);
     setStatusMsg(ok ? 'Homepage changes saved and published.' : 'Failed to save changes.');
   };
@@ -301,6 +344,109 @@ export function AdminHomepageTab({
                 />
               </div>
             </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Cafe of the Week Spotlight */}
+      <div className="p-6 rounded-xl border border-[#e2e8f0] bg-white space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#f1f5f9] pb-3">
+          <div className="flex items-center gap-2">
+            <Star className="w-4 h-4 text-[#b45309]" aria-hidden="true" />
+            <div>
+              <h3 className="text-sm font-semibold text-[#0f172a]">Cafe of the Week Spotlight</h3>
+              <p className="text-xs text-[#64748b]">
+                Feature a verified Bengaluru workspace or study cafe prominently on the homepage.
+              </p>
+            </div>
+          </div>
+          <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#0f172a] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(cafeOfTheWeek.enabled)}
+              onChange={(e) => updateCafeOfWeek({ enabled: e.target.checked })}
+              className="w-4 h-4 accent-[#1b4d3e]"
+            />
+            <span>Spotlight Active</span>
+          </label>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label htmlFor="cotw-cafe-select" className="block text-xs font-semibold text-[#475569] mb-1">
+              Select Curated Cafe
+            </label>
+            <select
+              id="cotw-cafe-select"
+              value={cafeOfTheWeek.cafe_slug || ''}
+              onChange={(e) => {
+                const picked = locations.find((l) => l.slug === e.target.value || l.id === e.target.value);
+                if (picked) {
+                  updateCafeOfWeek({
+                    cafe_id: picked.id,
+                    cafe_slug: picked.slug,
+                  });
+                } else {
+                  updateCafeOfWeek({
+                    cafe_id: e.target.value,
+                    cafe_slug: e.target.value,
+                  });
+                }
+              }}
+              className="w-full h-10 px-3 rounded-lg border border-[#cbd5e1] bg-[#f8fafc] text-sm"
+            >
+              <option value="">-- Choose a cafe --</option>
+              {[...locations]
+                .sort((a, b) => a.name.localeCompare(b.name))
+                .map((loc) => (
+                  <option key={loc.id} value={loc.slug}>
+                    {loc.name} ({loc.area})
+                  </option>
+                ))}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="cotw-cafe-slug" className="block text-xs font-semibold text-[#475569] mb-1">
+              Cafe Slug (auto-filled or manual)
+            </label>
+            <input
+              id="cotw-cafe-slug"
+              type="text"
+              value={cafeOfTheWeek.cafe_slug || ''}
+              onChange={(e) => updateCafeOfWeek({ cafe_slug: e.target.value, cafe_id: e.target.value })}
+              placeholder="e.g. third-wave-indiranagar"
+              className="w-full h-10 px-3 rounded-lg border border-[#cbd5e1] bg-[#f8fafc] text-xs font-mono-data"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="cotw-reason" className="block text-xs font-semibold text-[#475569] mb-1">
+              Spotlight Headline / Reason
+            </label>
+            <input
+              id="cotw-reason"
+              type="text"
+              maxLength={240}
+              value={cafeOfTheWeek.headline_reason || ''}
+              onChange={(e) => updateCafeOfWeek({ headline_reason: e.target.value })}
+              placeholder="e.g. Reliable 80+ Mbps Wi-Fi, plug points at every table, calm morning atmosphere."
+              className="w-full h-10 px-3 rounded-lg border border-[#cbd5e1] bg-[#f8fafc] text-sm"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="cotw-highlights" className="block text-xs font-semibold text-[#475569] mb-1">
+              Highlights (comma-separated, up to 5)
+            </label>
+            <input
+              id="cotw-highlights"
+              type="text"
+              value={highlightsDraft}
+              onChange={(e) => setHighlightsDraft(e.target.value)}
+              placeholder="e.g. Verified Wi-Fi, Plug at every seat, Quiet corners"
+              className="w-full h-10 px-3 rounded-lg border border-[#cbd5e1] bg-[#f8fafc] text-sm"
+            />
           </div>
         </div>
       </div>
