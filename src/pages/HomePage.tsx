@@ -62,7 +62,14 @@ import {
   type ParsedMenuEntry,
 } from '../utils/smartFoodSearch';
 import { HOME_SEO_CATEGORY_LINKS, TOTAL_LOCAL_GUIDES_COUNT } from '../config/homeSeoIndex';
-import { buildOrganizationSchema, buildWebSiteSchema } from '../utils/seoSchemas';
+import {
+  buildImageObjectSchema,
+  buildOrganizationSchema,
+  buildWebPageSchema,
+  buildWebSiteSchema,
+  OFFICIAL_BRAND_IMAGE_ALT,
+  OFFICIAL_BRAND_IMAGE_PATH,
+} from '../utils/seoSchemas';
 import { CafeAutocompleteSearch } from '../components/CafeAutocompleteSearch';
 import { LocationCard } from '../components/LocationCard';
 import { ResilientPhoto } from '../components/ResilientPhoto';
@@ -149,12 +156,25 @@ export function HomePage() {
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://cafedesk.space';
   useDocumentMeta(settings.seo_home_title, settings.seo_home_description, {
     canonicalPath: '/',
-    ogImage: settings.seo_og_image,
+    ogImage: settings.seo_og_image || OFFICIAL_BRAND_IMAGE_PATH,
+    ogImageAlt: OFFICIAL_BRAND_IMAGE_ALT,
     allowIndexing: settings.seo_allow_indexing,
     googleSiteVerification: settings.google_site_verification,
     schemas: [
       buildOrganizationSchema(origin, settings),
       buildWebSiteSchema(origin, settings.brand_name),
+      buildWebPageSchema(origin, {
+        path: '/',
+        title: settings.seo_home_title,
+        description: settings.seo_home_description,
+        imageUrl: settings.seo_og_image || OFFICIAL_BRAND_IMAGE_PATH,
+        imageAlt: OFFICIAL_BRAND_IMAGE_ALT,
+      }),
+      buildImageObjectSchema(
+        origin,
+        settings.seo_og_image || OFFICIAL_BRAND_IMAGE_PATH,
+        OFFICIAL_BRAND_IMAGE_ALT
+      ),
     ],
   });
 
@@ -865,7 +885,7 @@ export function HomePage() {
         return (
           <section
             key="hero"
-            className="relative bg-[#1c1613] text-[#faf7f2] overflow-hidden"
+            className="relative bg-[#261308] text-[#fff8ee] overflow-hidden"
           >
             {settings.hero_image_url && (
               <div className="absolute inset-0 pointer-events-none">
@@ -879,13 +899,13 @@ export function HomePage() {
                   decoding="async"
                   className="w-full h-full object-cover opacity-25"
                 />
-                <div className="absolute inset-0 bg-gradient-to-b from-[#1c1613]/85 via-[#1c1613]/80 to-[#1c1613]" />
+                <div className="absolute inset-0 bg-gradient-to-b from-[#261308]/85 via-[#261308]/80 to-[#261308]" />
               </div>
             )}
 
             <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-7 pb-9 sm:pt-14 sm:pb-14">
               <div className="max-w-3xl space-y-4 sm:space-y-5">
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#f59e0b]">
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#fb923c]">
                   {settings.hero_kicker && settings.hero_kicker !== 'Bengaluru Work & Study Cafes'
                     ? settings.hero_kicker
                     : 'Bengaluru · Mobile-First Cafe Discovery'}

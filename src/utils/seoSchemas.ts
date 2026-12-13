@@ -2,6 +2,10 @@ import type { LocalGuideArticle } from '../config/guides';
 import type { SeoPageFaq } from '../config/seoPages';
 import type { LocationItem, SiteSettings } from '../types/cms';
 
+export const OFFICIAL_BRAND_IMAGE_PATH = '/cafedesk-bengaluru-cafe-discovery.webp';
+export const OFFICIAL_BRAND_IMAGE_ALT =
+  'CafeDesk – Discover affordable and laptop-friendly cafes in Bengaluru.';
+
 export function toAbsoluteSeoUrl(baseUrl: string, pathOrUrl: string): string {
   const cleanBase = baseUrl.replace(/\/+$/, '');
   if (!pathOrUrl) return `${cleanBase}/`;
@@ -9,32 +13,89 @@ export function toAbsoluteSeoUrl(baseUrl: string, pathOrUrl: string): string {
   return `${cleanBase}${pathOrUrl.startsWith('/') ? '' : '/'}${pathOrUrl}`;
 }
 
-export function buildOrganizationSchema(baseUrl: string, settings: Pick<SiteSettings, 'brand_name' | 'seo_home_description' | 'instagram_url' | 'twitter_url' | 'linkedin_url' | 'contact_email' | 'seo_og_image'>) {
+export function buildImageObjectSchema(
+  baseUrl: string,
+  imagePathOrUrl = OFFICIAL_BRAND_IMAGE_PATH,
+  caption = OFFICIAL_BRAND_IMAGE_ALT,
+  name = 'CafeDesk Official Logo – Bengaluru Cafe Discovery'
+) {
+  const absUrl = toAbsoluteSeoUrl(baseUrl, imagePathOrUrl);
+  const isOfficialBrandWebp = absUrl.endsWith(OFFICIAL_BRAND_IMAGE_PATH);
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'ImageObject',
+    '@id': `${baseUrl.replace(/\/+$/, '')}/#brand-image`,
+    name,
+    url: absUrl,
+    contentUrl: absUrl,
+    ...(isOfficialBrandWebp
+      ? {
+          width: 1200,
+          height: 1200,
+          encodingFormat: 'image/webp',
+          representativeOfPage: true,
+        }
+      : {}),
+    caption,
+  };
+}
+
+export function buildOrganizationSchema(
+  baseUrl: string,
+  settings: Pick<
+    SiteSettings,
+    | 'brand_name'
+    | 'seo_home_description'
+    | 'instagram_url'
+    | 'twitter_url'
+    | 'linkedin_url'
+    | 'contact_email'
+    | 'seo_og_image'
+  >
+) {
+  const cleanBase = baseUrl.replace(/\/+$/, '');
   const sameAs = [settings.instagram_url, settings.twitter_url, settings.linkedin_url]
     .map((u) => (u || '').trim())
     .filter((u) => /^https?:\/\//i.test(u));
+  const rawImg = settings.seo_og_image;
+  const effectiveImg =
+    !rawImg || rawImg.includes('hero_cafedesk_interior') ? OFFICIAL_BRAND_IMAGE_PATH : rawImg;
+  const logoObj = buildImageObjectSchema(baseUrl, effectiveImg);
 
   return {
     '@context': 'https://schema.org',
     '@type': 'Organization',
-    name: settings.brand_name || 'Cafe Desk',
+    '@id': `${cleanBase}/#organization`,
+    name: settings.brand_name || 'CafeDesk',
     url: toAbsoluteSeoUrl(baseUrl, '/'),
     description:
       settings.seo_home_description ||
-      'Bengaluru cafe discovery platform for affordable coffee & tea spots, quiet study tables, and work-friendly Wi-Fi cafes.',
-    logo: toAbsoluteSeoUrl(baseUrl, settings.seo_og_image || '/src/assets/images/hero_cafedesk_interior_1794976059561.jpg'),
+      'Discover the best affordable cafes in Bengaluru with CafeDesk. Find cafes with Wi-Fi, charging sockets, laptop-friendly spaces, food, beverages and directions.',
+    logo: {
+      '@type': 'ImageObject',
+      url: logoObj.url,
+      contentUrl: logoObj.contentUrl,
+      ...(logoObj.width ? { width: logoObj.width, height: logoObj.height } : {}),
+      ...(logoObj.encodingFormat ? { encodingFormat: logoObj.encodingFormat } : {}),
+      caption: logoObj.caption,
+    },
+    image: logoObj.url,
     ...(settings.contact_email ? { email: settings.contact_email } : {}),
     ...(sameAs.length > 0 ? { sameAs } : {}),
   };
 }
 
-export function buildWebSiteSchema(baseUrl: string, brandName = 'Cafe Desk') {
+export function buildWebSiteSchema(baseUrl: string, brandName = 'CafeDesk') {
   const cleanBase = baseUrl.replace(/\/+$/, '');
   return {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
-    name: brandName,
+    '@id': `${cleanBase}/#website`,
+    name: brandName || 'CafeDesk',
     url: `${cleanBase}/`,
+    publisher: {
+      '@id': `${cleanBase}/#organization`,
+    },
     potentialAction: {
       '@type': 'SearchAction',
       target: {
@@ -43,6 +104,47 @@ export function buildWebSiteSchema(baseUrl: string, brandName = 'Cafe Desk') {
       },
       'query-input': 'required name=search_term_string',
     },
+  };
+}
+
+export function buildWebPageSchema(
+  baseUrl: string,
+  opts: {
+    path?: string;
+    title: string;
+    description: string;
+    imageUrl?: string;
+    imageAlt?: string;
+  }
+) {
+  const cleanBase = baseUrl.replace(/\/+$/, '');
+  const pageUrl = toAbsoluteSeoUrl(baseUrl, opts.path || '/');
+  const rawImg = opts.imageUrl;
+  const effectiveImg =
+    !rawImg || rawImg.includes('hero_cafedesk_interior') ? OFFICIAL_BRAND_IMAGE_PATH : rawImg;
+  const imgUrl = toAbsoluteSeoUrl(baseUrl, effectiveImg);
+  const isOfficialBrandWebp = imgUrl.endsWith(OFFICIAL_BRAND_IMAGE_PATH);
+
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    '@id': `${pageUrl}#webpage`,
+    url: pageUrl,
+    name: opts.title,
+    description: opts.description,
+    isPartOf: {
+      '@id': `${cleanBase}/#website`,
+    },
+    primaryImageOfPage: {
+      '@type': 'ImageObject',
+      url: imgUrl,
+      contentUrl: imgUrl,
+      ...(isOfficialBrandWebp
+        ? { width: 1200, height: 1200, encodingFormat: 'image/webp' }
+        : {}),
+      caption: opts.imageAlt || OFFICIAL_BRAND_IMAGE_ALT,
+    },
+    inLanguage: 'en-IN',
   };
 }
 

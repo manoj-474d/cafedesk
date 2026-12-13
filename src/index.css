@@ -1,12 +1,13 @@
 @import "tailwindcss";
 
 :root {
-  --canvas-warm: #faf7f2;
+  --canvas-warm: #fff8ee;
   --surface-paper: #ffffff;
-  --surface-muted: #f3ede3;
-  --ink-espresso: #1c1613;
+  --surface-muted: #f7ebd9;
+  --ink-espresso: #3d1e0d;
   --ink-roast: #5c4e45;
-  --accent-amber: #b45309;
+  --accent-amber: #ea580c;
+  --accent-orange: #f97316;
   --accent-forest: #1b4d3e;
   --border-linen: #e6ddd0;
 }

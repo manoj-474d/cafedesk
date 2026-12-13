@@ -173,15 +173,15 @@ export const DEFAULT_MEDIA_SEED = [
 ];
 
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
-  brand_name: 'Cafe Desk',
+  brand_name: 'CafeDesk',
   brand_tagline: 'Bengaluru Cafe Discovery Platform',
-  logo_url: '',
-  favicon_url: '',
-  accent_color: '#B45309',
-  business_legal_name: 'Cafe Desk · Bengaluru Cafe Discovery',
+  logo_url: '/cafedesk-logo-192.webp',
+  favicon_url: '/favicon-32x32.png',
+  accent_color: '#EA580C',
+  business_legal_name: 'CafeDesk · Bengaluru Cafe Discovery',
   business_city: 'Bengaluru',
   business_address: 'Bengaluru, Karnataka',
-  footer_copyright: '© 2026 Cafe Desk. Bengaluru cafe discovery for coffee, tea, study, and work.',
+  footer_copyright: '© 2026 CafeDesk. Bengaluru cafe discovery for coffee, tea, study, and work.',
   analytics_id: '',
 
   contact_email: SITE_CONFIG.contactEmail,
@@ -354,19 +354,19 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
     },
   ],
 
-  seo_home_title: 'CafeDesk – Best Cafes, Study Places & Wi-Fi Cafes in Bengaluru',
+  seo_home_title: 'CafeDesk – Find Affordable & Laptop-Friendly Cafes in Bengaluru',
   seo_home_description:
-    'Find affordable cafes, study places, laptop-friendly cafes and Wi-Fi cafes in Bengaluru. Explore cafe facilities, charging sockets, menus and nearby locations with CafeDesk.',
-  seo_locations_title: 'Explore Bengaluru Cafes & Interactive Map | Cafe Desk',
+    'Discover the best affordable cafes in Bengaluru with CafeDesk. Find cafes with Wi-Fi, charging sockets, laptop-friendly spaces, food, beverages and directions.',
+  seo_locations_title: 'Explore Bengaluru Cafes & Interactive Map | CafeDesk',
   seo_locations_description:
     'Explore Bengaluru cafes by locality, live distance, budget (₹50–₹500+), tea & snacks, Wi-Fi, charging sockets, and official cafe websites.',
-  seo_about_title: 'About Cafe Desk & Discovery Standards',
+  seo_about_title: 'About CafeDesk & Discovery Standards',
   seo_about_description:
-    'Learn how Cafe Desk curates Bengaluru cafes — from budget tea & bakery spots to Wi-Fi workspaces — with honest amenity and price data.',
-  seo_contact_title: 'Contact & Cafe Updates – Cafe Desk',
+    'Learn how CafeDesk curates Bengaluru cafes — from budget tea & bakery spots to Wi-Fi workspaces — with honest amenity and price data.',
+  seo_contact_title: 'Contact & Cafe Updates – CafeDesk',
   seo_contact_description:
-    'Suggest a Bengaluru cafe, report outdated menu prices or hours, or contact the Cafe Desk team.',
-  seo_og_image: '/src/assets/images/hero_cafedesk_interior_1794976059561.jpg',
+    'Suggest a Bengaluru cafe, report outdated menu prices or hours, or contact the CafeDesk team.',
+  seo_og_image: '/cafedesk-bengaluru-cafe-discovery.webp',
   seo_allow_indexing: true,
   google_site_verification: '',
   access_control: DEFAULT_ACCESS_CONTROL,
@@ -1784,6 +1784,11 @@ export function getDb(): DatabaseSync {
       DEFAULT_SITE_SETTINGS.seo_home_title,
     ],
     [
+      'seo_home_title',
+      'CafeDesk – Best Cafes, Study Places & Wi-Fi Cafes in Bengaluru',
+      DEFAULT_SITE_SETTINGS.seo_home_title,
+    ],
+    [
       'seo_home_description',
       "Discover Bengaluru's Wi-Fi cafes across Indiranagar, Koramangala, HSR Layout, Whitefield, Jayanagar & more. Find your next coffee, workspace, or study spot.",
       DEFAULT_SITE_SETTINGS.seo_home_description,
@@ -1807,6 +1812,31 @@ export function getDb(): DatabaseSync {
       'seo_home_description',
       'Discover the best cafes in Bengaluru with CafeDesk. Find affordable cafes, coffee shops, budget-friendly places, Wi-Fi cafes, laptop-friendly spaces and great places to hang out near you.',
       DEFAULT_SITE_SETTINGS.seo_home_description,
+    ],
+    [
+      'seo_home_description',
+      'Find affordable cafes, study places, laptop-friendly cafes and Wi-Fi cafes in Bengaluru. Explore cafe facilities, charging sockets, menus and nearby locations with CafeDesk.',
+      DEFAULT_SITE_SETTINGS.seo_home_description,
+    ],
+    [
+      'seo_og_image',
+      '/src/assets/images/hero_cafedesk_interior_1794976059561.jpg',
+      DEFAULT_SITE_SETTINGS.seo_og_image,
+    ],
+    [
+      'logo_url',
+      '',
+      DEFAULT_SITE_SETTINGS.logo_url,
+    ],
+    [
+      'favicon_url',
+      '',
+      DEFAULT_SITE_SETTINGS.favicon_url,
+    ],
+    [
+      'brand_name',
+      'Cafe Desk',
+      DEFAULT_SITE_SETTINGS.brand_name,
     ],
     [
       'seo_locations_title',

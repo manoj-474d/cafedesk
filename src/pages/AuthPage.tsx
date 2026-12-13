@@ -849,7 +849,15 @@ export function AuthPage() {
     <div className="max-w-md mx-auto px-4 py-8 sm:py-14">
       <div className="rounded-2xl bg-white border border-[#e6ddd0] p-6 sm:p-8 space-y-6 shadow-xs">
         <div className="space-y-2.5 text-center">
-          <span className="inline-block text-[11px] uppercase tracking-[0.14em] font-semibold text-[#b45309]">
+          <img
+            src="/cafedesk-logo-192.webp"
+            alt="CafeDesk – Discover affordable and laptop-friendly cafes in Bengaluru."
+            width={48}
+            height={48}
+            decoding="async"
+            className="w-12 h-12 rounded-xl object-cover border border-[#ea580c]/30 shadow-xs mx-auto"
+          />
+          <span className="inline-block text-[11px] uppercase tracking-[0.14em] font-semibold text-[#ea580c]">
             {settings.brand_name} Member Access
           </span>
           <h1 className="font-serif-display text-3xl font-semibold text-[#1c1613] leading-tight">

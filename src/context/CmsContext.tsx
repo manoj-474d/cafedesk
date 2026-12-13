@@ -19,15 +19,15 @@ import { initAnalyticsIfConfigured } from '../utils/analytics';
 import { fetchWithTimeout, getUserSessionHeaders, resolveApiUrl } from './AuthContext';
 
 const FALLBACK_SETTINGS: SiteSettings = {
-  brand_name: 'Cafe Desk',
+  brand_name: 'CafeDesk',
   brand_tagline: 'Bengaluru Cafe Discovery Platform',
-  logo_url: '',
-  favicon_url: '',
-  accent_color: '#B45309',
-  business_legal_name: 'Cafe Desk · Bengaluru Cafe Discovery',
+  logo_url: '/cafedesk-logo-192.webp',
+  favicon_url: '/favicon-32x32.png',
+  accent_color: '#EA580C',
+  business_legal_name: 'CafeDesk · Bengaluru Cafe Discovery',
   business_city: 'Bengaluru',
   business_address: 'Bengaluru, Karnataka',
-  footer_copyright: '© 2026 Cafe Desk. Bengaluru cafe discovery for coffee, study, and work.',
+  footer_copyright: '© 2026 CafeDesk. Bengaluru cafe discovery for coffee, study, and work.',
   analytics_id: '',
   contact_email: SITE_CONFIG.contactEmail,
   contact_phone: SITE_CONFIG.whatsappDisplay,
@@ -98,18 +98,18 @@ const FALLBACK_SETTINGS: SiteSettings = {
       caption: 'All-day sourdough plates & iced pour-overs',
     },
   ],
-  seo_home_title: 'CafeDesk – Best Cafes, Study Places & Wi-Fi Cafes in Bengaluru',
+  seo_home_title: 'CafeDesk – Find Affordable & Laptop-Friendly Cafes in Bengaluru',
   seo_home_description:
-    'Find affordable cafes, study places, laptop-friendly cafes and Wi-Fi cafes in Bengaluru. Explore cafe facilities, charging sockets, menus and nearby locations with CafeDesk.',
-  seo_locations_title: 'Explore Bengaluru Cafes & Interactive Map | Cafe Desk',
+    'Discover the best affordable cafes in Bengaluru with CafeDesk. Find cafes with Wi-Fi, charging sockets, laptop-friendly spaces, food, beverages and directions.',
+  seo_locations_title: 'Explore Bengaluru Cafes & Interactive Map | CafeDesk',
   seo_locations_description:
     'Find cafes near you across Indiranagar, Koramangala, Jayanagar, Banashankari, Malleshwaram, Yelahanka & more. Filter by budget, food, Wi-Fi, sockets, and quietness.',
-  seo_about_title: 'About Cafe Desk & Discovery Standards',
+  seo_about_title: 'About CafeDesk & Discovery Standards',
   seo_about_description:
-    'Learn how Cafe Desk helps Bengaluru students and remote workers find reliable cafes with honest workspace and pricing info.',
-  seo_contact_title: 'Contact & Cafe Updates – Cafe Desk',
-  seo_contact_description: 'Reach the Cafe Desk team or suggest cafe updates in Bengaluru.',
-  seo_og_image: '/src/assets/images/hero_cafedesk_interior_1794976059561.jpg',
+    'Learn how CafeDesk helps Bengaluru students and remote workers find reliable cafes with honest workspace and pricing info.',
+  seo_contact_title: 'Contact & Cafe Updates – CafeDesk',
+  seo_contact_description: 'Reach the CafeDesk team or suggest cafe updates in Bengaluru.',
+  seo_og_image: '/cafedesk-bengaluru-cafe-discovery.webp',
   seo_allow_indexing: true,
   google_site_verification: '',
   currency_code: 'INR',
@@ -306,15 +306,51 @@ export function CmsProvider({ children }: { children: React.ReactNode }) {
           'Discover cafes to work, study, meet and relax.',
           'Discover affordable, laptop-friendly cafes around Bengaluru.',
         ]);
+        const legacyHomeTitles = new Set([
+          'Cafe Desk – Find Your Perfect Cafe in Bengaluru',
+          'CafeDesk – Find your desk, find your cafe in Bengaluru',
+          'CafeDesk – Discover Best Cafes in Bengaluru | Affordable Cafes Near You',
+          'CafeDesk – Best Cafes in Bengaluru | Affordable Cafes Near You',
+          'CafeDesk – Best Cafes, Study Places & Wi-Fi Cafes in Bengaluru',
+        ]);
+        const legacyHomeDescs = new Set([
+          'Discover nearby Bengaluru cafes for coffee, tea, studying, casual meetings, and remote working.',
+          'Verified work and study-friendly cafes in Bengaluru with real WiFi speeds, plug points, noise levels, and cost details.',
+          'Discover cafes in Bengaluru with CafeDesk. Explore affordable cafes, coffee shops, tea spots, menus, laptop-friendly spaces, Wi-Fi facilities and nearby places.',
+          'Discover the best cafes in Bengaluru with CafeDesk. Find affordable cafes, coffee shops, budget-friendly places, Wi-Fi cafes, laptop-friendly spaces and great places to hang out near you.',
+          'Find affordable cafes, study places, laptop-friendly cafes and Wi-Fi cafes in Bengaluru. Explore cafe facilities, charging sockets, menus and nearby locations with CafeDesk.',
+        ]);
         const cleanTagline = legacyTaglines.has(data.settings.hero_tagline)
           ? FALLBACK_SETTINGS.hero_tagline
           : data.settings.hero_tagline;
         const cleanSubtitle = legacySubtitles.has(data.settings.hero_subtitle)
           ? FALLBACK_SETTINGS.hero_subtitle
           : data.settings.hero_subtitle;
+        const cleanSeoHomeTitle =
+          !data.settings.seo_home_title || legacyHomeTitles.has(data.settings.seo_home_title)
+            ? FALLBACK_SETTINGS.seo_home_title
+            : data.settings.seo_home_title;
+        const cleanSeoHomeDesc =
+          !data.settings.seo_home_description || legacyHomeDescs.has(data.settings.seo_home_description)
+            ? FALLBACK_SETTINGS.seo_home_description
+            : data.settings.seo_home_description;
+        const cleanOgImg =
+          !data.settings.seo_og_image ||
+          data.settings.seo_og_image.includes('hero_cafedesk_interior')
+            ? FALLBACK_SETTINGS.seo_og_image
+            : data.settings.seo_og_image;
         setSettings({
           ...FALLBACK_SETTINGS,
           ...data.settings,
+          brand_name:
+            !data.settings.brand_name || data.settings.brand_name === 'Cafe Desk'
+              ? FALLBACK_SETTINGS.brand_name
+              : data.settings.brand_name,
+          logo_url: data.settings.logo_url || FALLBACK_SETTINGS.logo_url,
+          favicon_url: data.settings.favicon_url || FALLBACK_SETTINGS.favicon_url,
+          seo_home_title: cleanSeoHomeTitle,
+          seo_home_description: cleanSeoHomeDesc,
+          seo_og_image: cleanOgImg,
           hero_tagline: cleanTagline || FALLBACK_SETTINGS.hero_tagline,
           hero_subtitle: cleanSubtitle || FALLBACK_SETTINGS.hero_subtitle,
           cafe_of_the_week: data.settings.cafe_of_the_week

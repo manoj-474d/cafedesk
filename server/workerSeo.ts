@@ -16,9 +16,13 @@ import {
   buildCafeSchema,
   buildCollectionPageSchema,
   buildFaqSchema,
+  buildImageObjectSchema,
   buildItemListSchema,
   buildOrganizationSchema,
+  buildWebPageSchema,
   buildWebSiteSchema,
+  OFFICIAL_BRAND_IMAGE_ALT,
+  OFFICIAL_BRAND_IMAGE_PATH,
 } from '../src/utils/seoSchemas.ts';
 import type {
   BengaluruRegionName,
@@ -50,6 +54,7 @@ export interface WorkerResolvedRouteHtml {
   canonicalUrl: string;
   ogType: 'website' | 'article' | 'place';
   ogImage: string;
+  ogImageAlt?: string;
   robots: 'index,follow' | 'noindex,follow' | 'noindex,nofollow';
   googleSiteVerification: string;
   schemas: Record<string, unknown>[];
@@ -265,12 +270,19 @@ export async function loadWorkerSeoDataContext(params: {
     ...(rawSettings && typeof rawSettings === 'object' ? rawSettings : {}),
   };
 
-  // Non-destructive upgrade of legacy pre-2.0 home SEO title if still stored in KV
+  // Non-destructive upgrade of legacy pre-2.0 home SEO title/image if still stored in KV
+  if (!settings.brand_name || settings.brand_name === 'Cafe Desk') {
+    settings.brand_name = params.fallbackSettings.brand_name;
+  }
+  if (!settings.seo_og_image || settings.seo_og_image.includes('hero_cafedesk_interior')) {
+    settings.seo_og_image = params.fallbackSettings.seo_og_image;
+  }
   if (
     settings.seo_home_title === 'Cafe Desk – Find Your Perfect Cafe in Bengaluru' ||
     settings.seo_home_title === 'CafeDesk – Find your desk, find your cafe in Bengaluru' ||
     settings.seo_home_title === 'CafeDesk – Discover Best Cafes in Bengaluru | Affordable Cafes Near You' ||
-    settings.seo_home_title === 'CafeDesk – Best Cafes in Bengaluru | Affordable Cafes Near You'
+    settings.seo_home_title === 'CafeDesk – Best Cafes in Bengaluru | Affordable Cafes Near You' ||
+    settings.seo_home_title === 'CafeDesk – Best Cafes, Study Places & Wi-Fi Cafes in Bengaluru'
   ) {
     settings.seo_home_title = params.fallbackSettings.seo_home_title;
   }
@@ -282,7 +294,9 @@ export async function loadWorkerSeoDataContext(params: {
     settings.seo_home_description ===
       'Discover cafes in Bengaluru with CafeDesk. Explore affordable cafes, coffee shops, tea spots, menus, laptop-friendly spaces, Wi-Fi facilities and nearby places.' ||
     settings.seo_home_description ===
-      'Discover the best cafes in Bengaluru with CafeDesk. Find affordable cafes, coffee shops, budget-friendly places, Wi-Fi cafes, laptop-friendly spaces and great places to hang out near you.'
+      'Discover the best cafes in Bengaluru with CafeDesk. Find affordable cafes, coffee shops, budget-friendly places, Wi-Fi cafes, laptop-friendly spaces and great places to hang out near you.' ||
+    settings.seo_home_description ===
+      'Find affordable cafes, study places, laptop-friendly cafes and Wi-Fi cafes in Bengaluru. Explore cafe facilities, charging sockets, menus and nearby locations with CafeDesk.'
   ) {
     settings.seo_home_description = params.fallbackSettings.seo_home_description;
   }
@@ -669,11 +683,18 @@ function sanitizeWorkerCafeForGuestPreview(cafe: LocationItem): LocationItem {
   };
 }
 
+interface SitemapImageItem {
+  loc: string;
+  title: string;
+  caption?: string;
+}
+
 interface SitemapUrlEntry {
   loc: string;
   lastmod: string;
   priority: string;
   changefreq: string;
+  images?: SitemapImageItem[];
 }
 
 export function buildWorkerSitemapEntries(baseUrl: string, ctx: WorkerSeoDataContext): SitemapUrlEntry[] {
@@ -681,8 +702,15 @@ export function buildWorkerSitemapEntries(baseUrl: string, ctx: WorkerSeoDataCon
   const todayIso = new Date(Date.now() + 330 * 60 * 1000).toISOString().slice(0, 10);
   const seen = new Set<string>();
   const entries: SitemapUrlEntry[] = [];
+  const officialBrandImageUrl = toAbsoluteUrl(cleanBase, OFFICIAL_BRAND_IMAGE_PATH);
 
-  const pushEntry = (path: string, priority: string, changefreq: string, lastmod = todayIso) => {
+  const pushEntry = (
+    path: string,
+    priority: string,
+    changefreq: string,
+    lastmod = todayIso,
+    images?: SitemapImageItem[]
+  ) => {
     const cleanPath = normalizeWorkerPath(path);
     const ov = ctx.overrides.find((o) => normalizeWorkerPath(o.path) === cleanPath);
     if (ov && (!ov.published || !ov.include_in_sitemap || ov.robots_directive !== 'index,follow')) {
@@ -696,12 +724,25 @@ export function buildWorkerSitemapEntries(baseUrl: string, ctx: WorkerSeoDataCon
       lastmod: /^\d{4}-\d{2}-\d{2}$/.test(lastmod) ? lastmod : todayIso,
       priority,
       changefreq,
+      ...(images && images.length > 0 ? { images } : {}),
     });
   };
 
-  // Core public pages
-  pushEntry('/', '1.0', 'daily');
-  pushEntry('/discover', '0.95', 'daily');
+  // Core public pages (include official CafeDesk WebP image in XML Image Sitemap)
+  pushEntry('/', '1.0', 'daily', todayIso, [
+    {
+      loc: officialBrandImageUrl,
+      title: 'CafeDesk – Bengaluru Cafe Discovery Platform',
+      caption: OFFICIAL_BRAND_IMAGE_ALT,
+    },
+  ]);
+  pushEntry('/discover', '0.95', 'daily', todayIso, [
+    {
+      loc: officialBrandImageUrl,
+      title: 'Explore Cafes in Bengaluru on CafeDesk',
+      caption: OFFICIAL_BRAND_IMAGE_ALT,
+    },
+  ]);
   pushEntry('/finder', '0.85', 'weekly');
   pushEntry('/guides', '0.85', 'weekly');
   pushEntry('/pricing', '0.7', 'monthly');
@@ -749,7 +790,17 @@ export function buildWorkerSitemapEntries(baseUrl: string, ctx: WorkerSeoDataCon
       cafe.updated_at && Number.isFinite(cafe.updated_at) && cafe.updated_at > 0
         ? new Date(cafe.updated_at).toISOString().slice(0, 10)
         : todayIso;
-    pushEntry(`/cafe/${encodeURIComponent(cafeSlug)}`, '0.75', 'weekly', updatedDate);
+    const cafeImages: SitemapImageItem[] =
+      cafe.photos_approved && cafe.photos.length > 0 && !cafe.photos[0].includes('src/assets')
+        ? [
+            {
+              loc: toAbsoluteUrl(cleanBase, cafe.photos[0]),
+              title: `${cafe.name} in ${cafe.area}, Bengaluru`,
+              caption: `${cafe.name} – ${cafe.area}, Bengaluru cafe on CafeDesk`,
+            },
+          ]
+        : [];
+    pushEntry(`/cafe/${encodeURIComponent(cafeSlug)}`, '0.75', 'weekly', updatedDate, cafeImages);
   }
 
   return entries;
@@ -758,13 +809,22 @@ export function buildWorkerSitemapEntries(baseUrl: string, ctx: WorkerSeoDataCon
 export function generateWorkerSitemapXml(baseUrl: string, ctx: WorkerSeoDataContext): string {
   const entries = buildWorkerSitemapEntries(baseUrl, ctx);
   const rows = entries
-    .map(
-      (e) =>
-        `  <url>\n    <loc>${escapeXml(e.loc)}</loc>\n    <lastmod>${e.lastmod}</lastmod>\n    <changefreq>${e.changefreq}</changefreq>\n    <priority>${e.priority}</priority>\n  </url>`
-    )
+    .map((e) => {
+      const imgRows = (e.images || [])
+        .map(
+          (img) =>
+            `\n    <image:image>\n      <image:loc>${escapeXml(img.loc)}</image:loc>\n      <image:title>${escapeXml(
+              img.title
+            )}</image:title>${
+              img.caption ? `\n      <image:caption>${escapeXml(img.caption)}</image:caption>` : ''
+            }\n    </image:image>`
+        )
+        .join('');
+      return `  <url>\n    <loc>${escapeXml(e.loc)}</loc>\n    <lastmod>${e.lastmod}</lastmod>\n    <changefreq>${e.changefreq}</changefreq>\n    <priority>${e.priority}</priority>${imgRows}\n  </url>`;
+    })
     .join('\n');
 
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${rows}\n</urlset>\n`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${rows}\n</urlset>\n`;
 }
 
 function buildSemanticSsrBody(opts: {
@@ -837,10 +897,11 @@ export function resolveWorkerRouteSeoHtmlPayload(
     ? 'index,follow'
     : 'noindex,nofollow';
   const googleVerify = settings.google_site_verification || '';
-  const defaultOgImage = toAbsoluteUrl(
-    baseUrl,
-    settings.seo_og_image || '/src/assets/images/hero_cafedesk_interior_1794976059561.jpg'
-  );
+  const effectiveOgPath =
+    !settings.seo_og_image || settings.seo_og_image.includes('hero_cafedesk_interior')
+      ? OFFICIAL_BRAND_IMAGE_PATH
+      : settings.seo_og_image;
+  const defaultOgImage = toAbsoluteUrl(baseUrl, effectiveOgPath);
 
   // 1. Private / Admin / Auth routes
   if (
@@ -916,11 +977,20 @@ export function resolveWorkerRouteSeoHtmlPayload(
       canonicalUrl: `${baseUrl}/`,
       ogType: 'website',
       ogImage: defaultOgImage,
+      ogImageAlt: OFFICIAL_BRAND_IMAGE_ALT,
       robots: siteIndexing,
       googleSiteVerification: googleVerify,
       schemas: [
         buildOrganizationSchema(baseUrl, settings),
         buildWebSiteSchema(baseUrl, settings.brand_name),
+        buildWebPageSchema(baseUrl, {
+          path: '/',
+          title: homeTitle,
+          description: homeDesc,
+          imageUrl: defaultOgImage,
+          imageAlt: OFFICIAL_BRAND_IMAGE_ALT,
+        }),
+        buildImageObjectSchema(baseUrl, defaultOgImage, OFFICIAL_BRAND_IMAGE_ALT),
         ...(homeItemList ? [homeItemList] : []),
       ],
       ssrBodyHtml: buildSemanticSsrBody({
@@ -1222,13 +1292,15 @@ export function resolveWorkerRouteSeoHtmlPayload(
       };
     }
 
+    const usesLegacyHero = guide.coverImage.includes('hero_cafedesk_interior');
     return {
       status: 200,
       title: guide.seoTitle,
       description: guide.metaDescription,
       canonicalUrl: `${baseUrl}/guides/${encodeURIComponent(guide.slug)}`,
       ogType: 'article',
-      ogImage: toAbsoluteUrl(baseUrl, guide.coverImage),
+      ogImage: usesLegacyHero ? defaultOgImage : toAbsoluteUrl(baseUrl, guide.coverImage),
+      ogImageAlt: usesLegacyHero ? OFFICIAL_BRAND_IMAGE_ALT : guide.coverAlt,
       robots: siteIndexing,
       googleSiteVerification: googleVerify,
       schemas: [
@@ -1422,20 +1494,27 @@ export function injectWorkerSeoIntoHtml(
       )}" />`
     : '';
 
+  const safeOgAlt = escapeHtml(payload.ogImageAlt || OFFICIAL_BRAND_IMAGE_ALT);
+  const ogDimensionTags = payload.ogImage.endsWith(OFFICIAL_BRAND_IMAGE_PATH)
+    ? `\n    <meta property="og:image:type" content="image/webp" />\n    <meta property="og:image:width" content="1200" />\n    <meta property="og:image:height" content="1200" />`
+    : '';
+
   const headInject = `<meta name="robots" content="${safeRobots}" />${gscMeta}
     <title>${safeTitle}</title>
     <meta name="description" content="${safeDesc}" />
     <link rel="canonical" href="${safeCanonical}" />
     <meta property="og:type" content="${payload.ogType}" />
-    <meta property="og:site_name" content="Cafe Desk" />
+    <meta property="og:site_name" content="CafeDesk" />
     <meta property="og:url" content="${safeCanonical}" />
     <meta property="og:title" content="${safeTitle}" />
     <meta property="og:description" content="${safeDesc}" />
-    <meta property="og:image" content="${safeOgImage}" />
+    <meta property="og:image" content="${safeOgImage}" />${ogDimensionTags}
+    <meta property="og:image:alt" content="${safeOgAlt}" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${safeTitle}" />
     <meta name="twitter:description" content="${safeDesc}" />
     <meta name="twitter:image" content="${safeOgImage}" />
+    <meta name="twitter:image:alt" content="${safeOgAlt}" />
 ${jsonLdBlocks}`;
 
   let html = baseHtml;

@@ -159,20 +159,32 @@ export function PublicLayout() {
             onClick={() => setMobileMenuOpen(false)}
             className="inline-flex items-center gap-2.5 whitespace-nowrap shrink-0"
           >
-            {settings.logo_url && (
-              <img
-                src={settings.logo_url}
-                alt={`${settings.brand_name} Bengaluru cafe directory logo`}
-                width={32}
-                height={32}
-                decoding="async"
-                referrerPolicy="no-referrer"
-                className="w-8 h-8 rounded-lg object-cover border border-[#e6ddd0] shrink-0"
-              />
+            <img
+              src={settings.logo_url || '/cafedesk-logo-192.webp'}
+              srcSet={
+                !settings.logo_url || settings.logo_url === '/cafedesk-logo-192.webp'
+                  ? '/cafedesk-logo-96.webp 1x, /cafedesk-logo-192.webp 2x'
+                  : undefined
+              }
+              alt="CafeDesk – Discover affordable and laptop-friendly cafes in Bengaluru."
+              width={40}
+              height={40}
+              loading="eager"
+              fetchPriority="high"
+              decoding="async"
+              referrerPolicy="no-referrer"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-cover border border-[#ea580c]/30 shadow-xs shrink-0"
+            />
+            {!settings.brand_name || settings.brand_name === 'CafeDesk' || settings.brand_name === 'Cafe Desk' ? (
+              <span className="font-serif-display text-xl sm:text-2xl font-bold tracking-tight">
+                <span className="text-[#3d1e0d]">Cafe</span>
+                <span className="text-[#ea580c]">Desk</span>
+              </span>
+            ) : (
+              <span className="font-serif-display text-xl sm:text-2xl font-bold tracking-tight text-[#3d1e0d]">
+                {settings.brand_name}
+              </span>
             )}
-            <span className="font-serif-display text-xl sm:text-2xl font-bold tracking-tight text-[#1c1613]">
-              {settings.brand_name}
-            </span>
           </Link>
 
           {/* Desktop Single-Line Nav Links */}
@@ -452,24 +464,43 @@ export function PublicLayout() {
         </div>
       )}
 
-      {/* Refined Warm Espresso Footer */}
+      {/* Refined Warm Espresso Dark-Brown Footer */}
       <footer
-        className={`bg-[#1c1613] text-[#faf7f2] border-t border-[#312722] ${
+        className={`bg-[#261308] text-[#fff8ee] border-t border-[#432312] ${
           showBottomNav ? 'pb-24 md:pb-0' : 'pb-28 md:pb-0'
         }`}
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-14">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-8 sm:gap-10">
             <div className="md:col-span-5 space-y-3">
-              <div className="flex items-center gap-2.5">
-                <span className="font-serif-display text-2xl font-bold text-white">
-                  {settings.brand_name}
-                </span>
-                <span className="text-xs text-[#f59e0b] font-medium">
-                  · Bengaluru
-                </span>
+              <div className="flex items-center gap-3">
+                <Link to="/" aria-label="CafeDesk Home" className="shrink-0">
+                  <img
+                    src="/cafedesk-bengaluru-cafe-discovery.webp"
+                    alt="CafeDesk – Discover affordable and laptop-friendly cafes in Bengaluru."
+                    width={64}
+                    height={64}
+                    loading="lazy"
+                    decoding="async"
+                    className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl object-cover border border-[#f97316]/45 shadow-xs shrink-0"
+                  />
+                </Link>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-serif-display text-2xl font-bold tracking-tight">
+                      <span className="text-[#fff8ee]">Cafe</span>
+                      <span className="text-[#fb923c]">Desk</span>
+                    </span>
+                    <span className="text-xs text-[#fb923c] font-medium">
+                      · Bengaluru
+                    </span>
+                  </div>
+                  <p className="text-[11px] uppercase tracking-[0.14em] text-[#e7d5c3]">
+                    Find · Explore · Work
+                  </p>
+                </div>
               </div>
-              <p className="text-sm text-[#d6cbba] max-w-sm leading-relaxed">
+              <p className="text-sm text-[#e7d5c3] max-w-sm leading-relaxed">
                 {settings.brand_tagline}. {settings.business_address}
               </p>
               <div className="flex flex-wrap items-center gap-4 pt-2 text-xs text-[#d6cbba]">

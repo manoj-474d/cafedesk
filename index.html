@@ -3,40 +3,59 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#1c1613" />
+    <meta name="theme-color" content="#3d1e0d" />
     <meta name="robots" content="index, follow" />
-    <title>CafeDesk – Best Cafes, Study Places &amp; Wi-Fi Cafes in Bengaluru</title>
+    <title>CafeDesk – Find Affordable &amp; Laptop-Friendly Cafes in Bengaluru</title>
     <meta
       name="description"
-      content="Find affordable cafes, study places, laptop-friendly cafes and Wi-Fi cafes in Bengaluru. Explore cafe facilities, charging sockets, menus and nearby locations with CafeDesk."
+      content="Discover the best affordable cafes in Bengaluru with CafeDesk. Find cafes with Wi-Fi, charging sockets, laptop-friendly spaces, food, beverages and directions."
     />
     <link rel="canonical" href="https://cafedesk.space/" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+
+    <!-- Official CafeDesk Favicons & Square App Icons -->
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="preload" as="image" href="/cafedesk-logo-192.webp" type="image/webp" />
 
     <!-- OpenGraph social share tags -->
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Cafe Desk" />
+    <meta property="og:site_name" content="CafeDesk" />
     <meta property="og:url" content="https://cafedesk.space/" />
-    <meta property="og:title" content="CafeDesk – Best Cafes, Study Places &amp; Wi-Fi Cafes in Bengaluru" />
+    <meta property="og:title" content="CafeDesk – Find Affordable &amp; Laptop-Friendly Cafes in Bengaluru" />
     <meta
       property="og:description"
-      content="Find affordable cafes, study places, laptop-friendly cafes and Wi-Fi cafes in Bengaluru. Explore cafe facilities, charging sockets, menus and nearby locations with CafeDesk."
+      content="Discover the best affordable cafes in Bengaluru with CafeDesk. Find cafes with Wi-Fi, charging sockets, laptop-friendly spaces, food, beverages and directions."
     />
     <meta
       property="og:image"
-      content="https://cafedesk.space/src/assets/images/hero_cafedesk_interior_1794976059561.jpg"
+      content="https://cafedesk.space/cafedesk-bengaluru-cafe-discovery.webp"
+    />
+    <meta property="og:image:type" content="image/webp" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="1200" />
+    <meta
+      property="og:image:alt"
+      content="CafeDesk – Discover affordable and laptop-friendly cafes in Bengaluru."
     />
 
     <!-- Twitter / X card tags -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="CafeDesk – Best Cafes, Study Places &amp; Wi-Fi Cafes in Bengaluru" />
+    <meta name="twitter:title" content="CafeDesk – Find Affordable &amp; Laptop-Friendly Cafes in Bengaluru" />
     <meta
       name="twitter:description"
-      content="Find affordable cafes, study places, laptop-friendly cafes and Wi-Fi cafes in Bengaluru. Explore cafe facilities, charging sockets, menus and nearby locations with CafeDesk."
+      content="Discover the best affordable cafes in Bengaluru with CafeDesk. Find cafes with Wi-Fi, charging sockets, laptop-friendly spaces, food, beverages and directions."
     />
     <meta
       name="twitter:image"
-      content="https://cafedesk.space/src/assets/images/hero_cafedesk_interior_1794976059561.jpg"
+      content="https://cafedesk.space/cafedesk-bengaluru-cafe-discovery.webp"
+    />
+    <meta
+      name="twitter:image:alt"
+      content="CafeDesk – Discover affordable and laptop-friendly cafes in Bengaluru."
     />
 
     <!-- Typography: non-render-blocking Google Fonts with instant system fallback -->
@@ -60,18 +79,33 @@
       {
         "@context": "https://schema.org",
         "@type": "Organization",
-        "name": "Cafe Desk",
+        "@id": "https://cafedesk.space/#organization",
+        "name": "CafeDesk",
         "url": "https://cafedesk.space/",
-        "logo": "https://cafedesk.space/src/assets/images/hero_cafedesk_interior_1794976059561.jpg",
-        "description": "Find affordable cafes, study places, laptop-friendly cafes and Wi-Fi cafes in Bengaluru. Explore cafe facilities, charging sockets, menus and nearby locations with CafeDesk."
+        "logo": {
+          "@type": "ImageObject",
+          "@id": "https://cafedesk.space/#brand-image",
+          "url": "https://cafedesk.space/cafedesk-bengaluru-cafe-discovery.webp",
+          "contentUrl": "https://cafedesk.space/cafedesk-bengaluru-cafe-discovery.webp",
+          "width": 1200,
+          "height": 1200,
+          "encodingFormat": "image/webp",
+          "caption": "CafeDesk – Discover affordable and laptop-friendly cafes in Bengaluru."
+        },
+        "image": "https://cafedesk.space/cafedesk-bengaluru-cafe-discovery.webp",
+        "description": "Discover the best affordable cafes in Bengaluru with CafeDesk. Find cafes with Wi-Fi, charging sockets, laptop-friendly spaces, food, beverages and directions."
       }
     </script>
     <script type="application/ld+json" data-cafedesk-seo="true">
       {
         "@context": "https://schema.org",
         "@type": "WebSite",
-        "name": "Cafe Desk",
+        "@id": "https://cafedesk.space/#website",
+        "name": "CafeDesk",
         "url": "https://cafedesk.space/",
+        "publisher": {
+          "@id": "https://cafedesk.space/#organization"
+        },
         "potentialAction": {
           "@type": "SearchAction",
           "target": {
@@ -80,6 +114,43 @@
           },
           "query-input": "required name=search_term_string"
         }
+      }
+    </script>
+    <script type="application/ld+json" data-cafedesk-seo="true">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebPage",
+        "@id": "https://cafedesk.space/#webpage",
+        "url": "https://cafedesk.space/",
+        "name": "CafeDesk – Find Affordable & Laptop-Friendly Cafes in Bengaluru",
+        "description": "Discover the best affordable cafes in Bengaluru with CafeDesk. Find cafes with Wi-Fi, charging sockets, laptop-friendly spaces, food, beverages and directions.",
+        "isPartOf": {
+          "@id": "https://cafedesk.space/#website"
+        },
+        "primaryImageOfPage": {
+          "@type": "ImageObject",
+          "url": "https://cafedesk.space/cafedesk-bengaluru-cafe-discovery.webp",
+          "contentUrl": "https://cafedesk.space/cafedesk-bengaluru-cafe-discovery.webp",
+          "width": 1200,
+          "height": 1200,
+          "encodingFormat": "image/webp",
+          "caption": "CafeDesk – Discover affordable and laptop-friendly cafes in Bengaluru."
+        },
+        "inLanguage": "en-IN"
+      }
+    </script>
+    <script type="application/ld+json" data-cafedesk-seo="true">
+      {
+        "@context": "https://schema.org",
+        "@type": "ImageObject",
+        "name": "CafeDesk Official Logo – Bengaluru Cafe Discovery",
+        "url": "https://cafedesk.space/cafedesk-bengaluru-cafe-discovery.webp",
+        "contentUrl": "https://cafedesk.space/cafedesk-bengaluru-cafe-discovery.webp",
+        "width": 1200,
+        "height": 1200,
+        "encodingFormat": "image/webp",
+        "caption": "CafeDesk – Discover affordable and laptop-friendly cafes in Bengaluru.",
+        "representativeOfPage": true
       }
     </script>
   </head>

@@ -500,6 +500,7 @@ export function useDocumentMeta(
   description: string,
   options?: {
     ogImage?: string;
+    ogImageAlt?: string;
     allowIndexing?: boolean;
     robots?: 'index,follow' | 'noindex,follow' | 'noindex,nofollow';
     canonicalPath?: string;
@@ -536,9 +537,13 @@ export function useDocumentMeta(
       el.setAttribute('content', content);
     };
 
+    const removeMeta = (attr: 'name' | 'property', key: string) => {
+      document.querySelectorAll(`meta[${attr}="${key}"]`).forEach((node) => node.remove());
+    };
+
     setOrCreateMeta('name', 'description', description);
     setOrCreateMeta('property', 'og:type', options?.ogType || 'website');
-    setOrCreateMeta('property', 'og:site_name', 'Cafe Desk');
+    setOrCreateMeta('property', 'og:site_name', 'CafeDesk');
     setOrCreateMeta('property', 'og:url', canonicalUrl);
     setOrCreateMeta('property', 'og:title', title);
     setOrCreateMeta('property', 'og:description', description);
@@ -554,12 +559,31 @@ export function useDocumentMeta(
     }
     canonicalEl.setAttribute('href', canonicalUrl);
 
-    if (options?.ogImage) {
-      const absImg = /^https?:\/\//i.test(options.ogImage)
-        ? options.ogImage
-        : `${origin}${options.ogImage.startsWith('/') ? '' : '/'}${options.ogImage}`;
-      setOrCreateMeta('property', 'og:image', absImg);
-      setOrCreateMeta('name', 'twitter:image', absImg);
+    const rawImg = options?.ogImage;
+    const effectiveImg =
+      !rawImg || rawImg.includes('hero_cafedesk_interior')
+        ? '/cafedesk-bengaluru-cafe-discovery.webp'
+        : rawImg;
+    const absImg = /^https?:\/\//i.test(effectiveImg)
+      ? effectiveImg
+      : `${origin}${effectiveImg.startsWith('/') ? '' : '/'}${effectiveImg}`;
+    const imgAlt =
+      options?.ogImageAlt ||
+      'CafeDesk – Discover affordable and laptop-friendly cafes in Bengaluru.';
+
+    setOrCreateMeta('property', 'og:image', absImg);
+    setOrCreateMeta('property', 'og:image:alt', imgAlt);
+    setOrCreateMeta('name', 'twitter:image', absImg);
+    setOrCreateMeta('name', 'twitter:image:alt', imgAlt);
+
+    if (absImg.endsWith('/cafedesk-bengaluru-cafe-discovery.webp')) {
+      setOrCreateMeta('property', 'og:image:type', 'image/webp');
+      setOrCreateMeta('property', 'og:image:width', '1200');
+      setOrCreateMeta('property', 'og:image:height', '1200');
+    } else {
+      removeMeta('property', 'og:image:type');
+      removeMeta('property', 'og:image:width');
+      removeMeta('property', 'og:image:height');
     }
 
     const robotsDirective =
@@ -588,6 +612,7 @@ export function useDocumentMeta(
     title,
     description,
     options?.ogImage,
+    options?.ogImageAlt,
     options?.allowIndexing,
     options?.robots,
     options?.canonicalPath,

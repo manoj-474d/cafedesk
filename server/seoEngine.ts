@@ -29,9 +29,13 @@ import {
   buildCafeSchema,
   buildCollectionPageSchema,
   buildFaqSchema,
+  buildImageObjectSchema,
   buildItemListSchema,
   buildOrganizationSchema,
+  buildWebPageSchema,
   buildWebSiteSchema,
+  OFFICIAL_BRAND_IMAGE_ALT,
+  OFFICIAL_BRAND_IMAGE_PATH,
   toAbsoluteSeoUrl,
 } from '../src/utils/seoSchemas.ts';
 import { sanitizeCafeForAccess, type ViewerAccessContext } from './accessControl.ts';
@@ -568,6 +572,7 @@ export interface ResolvedSeoRouteOutput {
   canonicalUrl: string;
   ogType: 'website' | 'article' | 'place';
   ogImage: string;
+  ogImageAlt?: string;
   robots: 'index,follow' | 'noindex,follow' | 'noindex,nofollow';
   googleSiteVerification: string;
   schemas: Array<Record<string, unknown>>;
@@ -640,10 +645,11 @@ export function resolveRouteSeoHeadAndBody(
   )
     .trim()
     .slice(0, 120);
-  const defaultOgImage = toAbsoluteSeoUrl(
-    baseUrl,
-    settings.seo_og_image || '/src/assets/images/hero_cafedesk_interior_1794976059561.jpg'
-  );
+  const effectiveOgImagePath =
+    !settings.seo_og_image || settings.seo_og_image.includes('hero_cafedesk_interior')
+      ? OFFICIAL_BRAND_IMAGE_PATH
+      : settings.seo_og_image;
+  const defaultOgImage = toAbsoluteSeoUrl(baseUrl, effectiveOgImagePath);
 
   const publicGuestLocations = publishedLocations.map((loc) =>
     sanitizeCafeForAccess(loc, STRICT_PUBLIC_GUEST_VIEWER, settings)
@@ -696,10 +702,10 @@ export function resolveRouteSeoHeadAndBody(
   if (cleanPath === '/') {
     const homeTitle =
       settings.seo_home_title ||
-      'CafeDesk – Best Cafes, Study Places & Wi-Fi Cafes in Bengaluru';
+      'CafeDesk – Find Affordable & Laptop-Friendly Cafes in Bengaluru';
     const homeDesc =
       settings.seo_home_description ||
-      'Find affordable cafes, study places, laptop-friendly cafes and Wi-Fi cafes in Bengaluru. Explore cafe facilities, charging sockets, menus and nearby locations with CafeDesk.';
+      'Discover the best affordable cafes in Bengaluru with CafeDesk. Find cafes with Wi-Fi, charging sockets, laptop-friendly spaces, food, beverages and directions.';
     const popularLocalityLinks = [
       { label: 'Cafes in Bengaluru', href: '/cafes-in-bengaluru' },
       { label: 'Best Cafes in Bangalore', href: '/best-cafes-in-bangalore' },
@@ -743,11 +749,20 @@ export function resolveRouteSeoHeadAndBody(
       canonicalUrl: `${baseUrl}/`,
       ogType: 'website',
       ogImage: defaultOgImage,
+      ogImageAlt: OFFICIAL_BRAND_IMAGE_ALT,
       robots: siteIndexing,
       googleSiteVerification: googleVerify,
       schemas: [
         buildOrganizationSchema(baseUrl, settings),
         buildWebSiteSchema(baseUrl, settings.brand_name),
+        buildWebPageSchema(baseUrl, {
+          path: '/',
+          title: homeTitle,
+          description: homeDesc,
+          imageUrl: defaultOgImage,
+          imageAlt: OFFICIAL_BRAND_IMAGE_ALT,
+        }),
+        buildImageObjectSchema(baseUrl, defaultOgImage, OFFICIAL_BRAND_IMAGE_ALT),
         ...(homeItemList ? [homeItemList] : []),
       ],
       ssrBodyHtml: buildSemanticSsrContainer({
@@ -1032,13 +1047,15 @@ export function resolveRouteSeoHeadAndBody(
       };
     }
     const faqSchema = buildFaqSchema(guide.faqs);
+    const usesLegacyHero = guide.coverImage.includes('hero_cafedesk_interior');
     return {
       status: 200,
       title: guide.seoTitle,
       description: guide.metaDescription,
       canonicalUrl: `${baseUrl}/guides/${encodeURIComponent(guide.slug)}`,
       ogType: 'article',
-      ogImage: toAbsoluteSeoUrl(baseUrl, guide.coverImage),
+      ogImage: usesLegacyHero ? defaultOgImage : toAbsoluteSeoUrl(baseUrl, guide.coverImage),
+      ogImageAlt: usesLegacyHero ? OFFICIAL_BRAND_IMAGE_ALT : guide.coverAlt,
       robots: siteIndexing,
       googleSiteVerification: googleVerify,
       schemas: [
@@ -1337,6 +1354,27 @@ export function injectSeoHeadAndBodyIntoHtml(
     /<meta\s+property=["']og:image["'][^>]*>/i,
     `<meta property="og:image" content="${escapeHtmlAttr(seo.ogImage)}" />`
   );
+  const resolvedOgAlt = seo.ogImageAlt || OFFICIAL_BRAND_IMAGE_ALT;
+  upsertTag(
+    /<meta\s+property=["']og:image:alt["'][^>]*>/i,
+    `<meta property="og:image:alt" content="${escapeHtmlAttr(resolvedOgAlt)}" />`
+  );
+  if (seo.ogImage.endsWith(OFFICIAL_BRAND_IMAGE_PATH)) {
+    upsertTag(
+      /<meta\s+property=["']og:image:type["'][^>]*>/i,
+      `<meta property="og:image:type" content="image/webp" />`
+    );
+    upsertTag(
+      /<meta\s+property=["']og:image:width["'][^>]*>/i,
+      `<meta property="og:image:width" content="1200" />`
+    );
+    upsertTag(
+      /<meta\s+property=["']og:image:height["'][^>]*>/i,
+      `<meta property="og:image:height" content="1200" />`
+    );
+  } else {
+    out = out.replace(/<meta\s+property=["']og:image:(?:type|width|height)["'][^>]*>\s*/gi, '');
+  }
   upsertTag(
     /<meta\s+name=["']twitter:title["'][^>]*>/i,
     `<meta name="twitter:title" content="${escapeHtmlAttr(seo.title)}" />`
@@ -1348,6 +1386,10 @@ export function injectSeoHeadAndBodyIntoHtml(
   upsertTag(
     /<meta\s+name=["']twitter:image["'][^>]*>/i,
     `<meta name="twitter:image" content="${escapeHtmlAttr(seo.ogImage)}" />`
+  );
+  upsertTag(
+    /<meta\s+name=["']twitter:image:alt["'][^>]*>/i,
+    `<meta name="twitter:image:alt" content="${escapeHtmlAttr(resolvedOgAlt)}" />`
   );
 
   if (seo.googleSiteVerification) {
@@ -1416,12 +1458,19 @@ export function generateRobotsTxt(baseUrl: string): string {
   ].join('\n');
 }
 
+export interface SitemapImageItem {
+  loc: string;
+  title: string;
+  caption?: string;
+}
+
 export interface SitemapEntry {
   path: string;
   loc: string;
   lastmod: string;
   changefreq: string;
   priority: string;
+  images?: SitemapImageItem[];
 }
 
 export function collectSitemapEntries(baseUrl: string): SitemapEntry[] {
@@ -1438,8 +1487,15 @@ export function collectSitemapEntries(baseUrl: string): SitemapEntry[] {
 
   const entries: SitemapEntry[] = [];
   const seenPaths = new Set<string>();
+  const officialBrandImageUrl = toAbsoluteSeoUrl(baseUrl, OFFICIAL_BRAND_IMAGE_PATH);
 
-  const pushEntry = (path: string, changefreq: string, priority: string, lastmod = todayIso) => {
+  const pushEntry = (
+    path: string,
+    changefreq: string,
+    priority: string,
+    lastmod = todayIso,
+    images?: SitemapImageItem[]
+  ) => {
     const clean = normalizeSeoPath(path);
     if (seenPaths.has(clean)) return;
     const ov = overrides.get(clean);
@@ -1458,12 +1514,25 @@ export function collectSitemapEntries(baseUrl: string): SitemapEntry[] {
       lastmod: /^\d{4}-\d{2}-\d{2}$/.test(lastmod) ? lastmod : todayIso,
       changefreq,
       priority,
+      ...(images && images.length > 0 ? { images } : {}),
     });
   };
 
-  // Core routes
-  pushEntry('/', 'daily', '1.0');
-  pushEntry('/discover', 'daily', '0.9');
+  // Core routes (include official CafeDesk brand WebP image in XML Image Sitemap)
+  pushEntry('/', 'daily', '1.0', todayIso, [
+    {
+      loc: officialBrandImageUrl,
+      title: 'CafeDesk – Bengaluru Cafe Discovery Platform',
+      caption: OFFICIAL_BRAND_IMAGE_ALT,
+    },
+  ]);
+  pushEntry('/discover', 'daily', '0.9', todayIso, [
+    {
+      loc: officialBrandImageUrl,
+      title: 'Explore Cafes in Bengaluru on CafeDesk',
+      caption: OFFICIAL_BRAND_IMAGE_ALT,
+    },
+  ]);
   pushEntry('/finder', 'weekly', '0.8');
   pushEntry('/guides', 'weekly', '0.8');
   pushEntry('/pricing', 'weekly', '0.7');
@@ -1515,7 +1584,17 @@ export function collectSitemapEntries(baseUrl: string): SitemapEntry[] {
       cafe.updated_at && Number.isFinite(cafe.updated_at) && cafe.updated_at > 0
         ? new Date(cafe.updated_at).toISOString().slice(0, 10)
         : todayIso;
-    pushEntry(`/cafe/${encodeURIComponent(cafeSlug)}`, 'weekly', '0.75', updatedDate);
+    const cafeImages: SitemapImageItem[] =
+      cafe.photos_approved && cafe.photos.length > 0 && !cafe.photos[0].includes('src/assets')
+        ? [
+            {
+              loc: toAbsoluteSeoUrl(baseUrl, cafe.photos[0]),
+              title: `${cafe.name} in ${cafe.area}, Bengaluru`,
+              caption: `${cafe.name} – ${cafe.area}, Bengaluru cafe on CafeDesk`,
+            },
+          ]
+        : [];
+    pushEntry(`/cafe/${encodeURIComponent(cafeSlug)}`, 'weekly', '0.75', updatedDate, cafeImages);
   }
 
   // Public shared user collections
@@ -1539,13 +1618,22 @@ export function collectSitemapEntries(baseUrl: string): SitemapEntry[] {
 export function generateSitemapXml(baseUrl: string): string {
   const entries = collectSitemapEntries(baseUrl);
   if (entries.length === 0) {
-    return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>`;
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"></urlset>`;
   }
-  const urlNodes = entries.map(
-    (entry) =>
-      `  <url><loc>${escapeXml(entry.loc)}</loc><lastmod>${entry.lastmod}</lastmod><changefreq>${entry.changefreq}</changefreq><priority>${entry.priority}</priority></url>`
-  );
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urlNodes.join('\n')}\n</urlset>`;
+  const urlNodes = entries.map((entry) => {
+    const imgNodes = (entry.images || [])
+      .map(
+        (img) =>
+          `<image:image><image:loc>${escapeXml(img.loc)}</image:loc><image:title>${escapeXml(
+            img.title
+          )}</image:title>${
+            img.caption ? `<image:caption>${escapeXml(img.caption)}</image:caption>` : ''
+          }</image:image>`
+      )
+      .join('');
+    return `  <url><loc>${escapeXml(entry.loc)}</loc><lastmod>${entry.lastmod}</lastmod><changefreq>${entry.changefreq}</changefreq><priority>${entry.priority}</priority>${imgNodes}</url>`;
+  });
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${urlNodes.join('\n')}\n</urlset>`;
 }
 
 export function runTechnicalSeoAudit(baseUrl: string): SeoAuditReport {
