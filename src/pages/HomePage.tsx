@@ -904,55 +904,86 @@ export function HomePage() {
             )}
 
             <div className="relative max-w-7xl mx-auto px-4 sm:px-6 pt-7 pb-9 sm:pt-14 sm:pb-14">
-              <div className="max-w-3xl space-y-4 sm:space-y-5">
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#fb923c]">
-                  {settings.hero_kicker && settings.hero_kicker !== 'Bengaluru Work & Study Cafes'
-                    ? settings.hero_kicker
-                    : 'Bengaluru · Mobile-First Cafe Discovery'}
-                </p>
+              <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto] items-center gap-6 lg:gap-10">
+                <div className="max-w-3xl space-y-4 sm:space-y-5">
+                  <div className="flex items-center gap-3 sm:gap-4">
+                    <img
+                      src={OFFICIAL_BRAND_IMAGE_PATH}
+                      alt={OFFICIAL_BRAND_IMAGE_ALT}
+                      width={240}
+                      height={240}
+                      loading="eager"
+                      fetchPriority="high"
+                      decoding="sync"
+                      className="lg:hidden w-28 h-28 sm:w-32 sm:h-32 rounded-2xl object-cover border-2 border-[#fb923c]/50 shadow-lg shrink-0 bg-[#3d1e0d]"
+                    />
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#fb923c]">
+                        {settings.hero_kicker && settings.hero_kicker !== 'Bengaluru Work & Study Cafes'
+                          ? settings.hero_kicker
+                          : 'Bengaluru · Mobile-First Cafe Discovery'}
+                      </p>
 
-                <h1 className="font-serif-display text-3xl sm:text-5xl lg:text-[3.5rem] font-bold leading-[1.08] tracking-tight text-white text-balance">
-                  {heroHeading}
-                </h1>
+                      <h1 className="font-serif-display text-3xl sm:text-5xl lg:text-[3.5rem] font-bold leading-[1.08] tracking-tight text-white text-balance">
+                        {heroHeading}
+                      </h1>
+                    </div>
+                  </div>
 
-                <p className="text-base sm:text-lg text-[#d6cbba] leading-relaxed max-w-xl">
-                  {heroSub}
-                </p>
+                  <p className="text-base sm:text-lg text-[#d6cbba] leading-relaxed max-w-xl">
+                    {heroSub}
+                  </p>
 
-                {/* Mobile-First One-Handed Action Row */}
-                <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 sm:gap-3 pt-1">
-                  <button
-                    type="button"
-                    onClick={handleFindNearMe}
-                    className="inline-flex items-center justify-center gap-2 min-h-[46px] px-4 sm:px-5 py-2.5 rounded-xl bg-[#b45309] hover:bg-[#92400e] text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap"
-                  >
-                    <LocateFixed className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>{settings.hero_cta_secondary_label || 'Find Near Me'}</span>
-                  </button>
+                  {/* Mobile-First One-Handed Action Row */}
+                  <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 sm:gap-3 pt-1">
+                    <button
+                      type="button"
+                      onClick={handleFindNearMe}
+                      className="inline-flex items-center justify-center gap-2 min-h-[46px] px-4 sm:px-5 py-2.5 rounded-xl bg-[#b45309] hover:bg-[#92400e] text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap"
+                    >
+                      <LocateFixed className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>{settings.hero_cta_secondary_label || 'Find Near Me'}</span>
+                    </button>
 
-                  <Link
-                    to="/ask"
-                    className="inline-flex items-center justify-center gap-2 min-h-[46px] px-4 sm:px-5 py-2.5 rounded-xl bg-white hover:bg-[#faf7f2] text-[#1c1613] text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap"
-                  >
-                    <MessageSquare className="w-4 h-4 text-[#b45309] shrink-0" aria-hidden="true" />
-                    <span>Ask CafeDesk</span>
-                  </Link>
+                    <Link
+                      to="/ask"
+                      className="inline-flex items-center justify-center gap-2 min-h-[46px] px-4 sm:px-5 py-2.5 rounded-xl bg-white hover:bg-[#faf7f2] text-[#1c1613] text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap"
+                    >
+                      <MessageSquare className="w-4 h-4 text-[#b45309] shrink-0" aria-hidden="true" />
+                      <span>Ask CafeDesk</span>
+                    </Link>
 
-                  <Link
-                    to="/finder"
-                    className="inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 sm:px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap"
-                  >
-                    <SlidersHorizontal className="w-4 h-4 text-[#f59e0b] shrink-0" aria-hidden="true" />
-                    <span>Smart Match</span>
-                  </Link>
+                    <Link
+                      to="/finder"
+                      className="inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 sm:px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap"
+                    >
+                      <SlidersHorizontal className="w-4 h-4 text-[#f59e0b] shrink-0" aria-hidden="true" />
+                      <span>Smart Match</span>
+                    </Link>
 
-                  <Link
-                    to="/discover?view=map"
-                    className="inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 sm:px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap"
-                  >
-                    <MapIcon className="w-4 h-4 text-[#f59e0b] shrink-0" aria-hidden="true" />
-                    <span>{settings.hero_cta_tertiary_label || 'Cafe Map'}</span>
-                  </Link>
+                    <Link
+                      to="/discover?view=map"
+                      className="inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 sm:px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap"
+                    >
+                      <MapIcon className="w-4 h-4 text-[#f59e0b] shrink-0" aria-hidden="true" />
+                      <span>{settings.hero_cta_tertiary_label || 'Cafe Map'}</span>
+                    </Link>
+                  </div>
+                </div>
+
+                <div className="hidden lg:flex justify-end">
+                  <div className="p-2 rounded-3xl bg-[#3d1e0d]/70 border border-[#fb923c]/35 shadow-2xl">
+                    <img
+                      src={OFFICIAL_BRAND_IMAGE_PATH}
+                      alt={OFFICIAL_BRAND_IMAGE_ALT}
+                      width={240}
+                      height={240}
+                      loading="eager"
+                      fetchPriority="high"
+                      decoding="sync"
+                      className="w-56 h-56 xl:w-60 xl:h-60 rounded-2xl object-cover bg-[#3d1e0d]"
+                    />
+                  </div>
                 </div>
               </div>
 

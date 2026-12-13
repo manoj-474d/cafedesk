@@ -831,11 +831,15 @@ function buildSemanticSsrBody(opts: {
   kicker?: string;
   h1: string;
   intro: string;
+  heroImage?: { src: string; alt: string };
   links?: Array<{ label: string; href: string }>;
   places?: LocationItem[];
   faqs?: Array<{ question: string; answer: string }>;
   extraParagraphs?: string[];
 }): string {
+  const heroImgHtml = opts.heroImage
+    ? `<figure style="margin:12px 0;"><img src="${escapeHtml(opts.heroImage.src)}" alt="${escapeHtml(opts.heroImage.alt)}" width="300" height="300" style="border-radius:16px;display:block;max-width:100%;height:auto;" /></figure>`
+    : '';
   const linksHtml =
     opts.links && opts.links.length > 0
       ? `<nav aria-label="Related Bengaluru cafes and guides"><ul>${opts.links
@@ -873,9 +877,10 @@ function buildSemanticSsrBody(opts: {
 
   return `<div data-cafedesk-ssr="true" style="max-width:1120px;margin:0 auto;padding:24px 16px;font-family:system-ui,-apple-system,sans-serif;color:#1c1613;line-height:1.6;">
   <header>
-    <p><a href="/">Cafe Desk</a> · <a href="/discover">Explore Cafes</a> · <a href="/finder">Cafe Finder</a> · <a href="/guides">Bengaluru Guides</a></p>
+    <p><a href="/">CafeDesk</a> · <a href="/discover">Explore Cafes</a> · <a href="/finder">Cafe Finder</a> · <a href="/guides">Bengaluru Guides</a></p>
     ${opts.kicker ? `<p><strong>${escapeHtml(opts.kicker)}</strong></p>` : ''}
     <h1>${escapeHtml(opts.h1)}</h1>
+    ${heroImgHtml}
     <p>${escapeHtml(opts.intro)}</p>
   </header>
   ${extrasHtml}
@@ -1001,6 +1006,10 @@ export function resolveWorkerRouteSeoHtmlPayload(
           settings.hero_tagline === 'Find Your Perfect Workspace.'
             ? 'Best Cafes in Bengaluru — Affordable Coffee, Tea & Wi-Fi Spaces'
             : settings.hero_tagline,
+        heroImage: {
+          src: OFFICIAL_BRAND_IMAGE_PATH,
+          alt: OFFICIAL_BRAND_IMAGE_ALT,
+        },
         intro: homeDesc,
         extraParagraphs: [
           'CafeDesk helps students, freelancers, remote workers, travellers, and coffee lovers discover cafes across Bengaluru and Bangalore — from affordable ₹50–₹200 neighbourhood chai corners, bakeries, and budget cafes near you to Wi-Fi-verified coffee shops with power charging sockets and laptop-friendly desks.',
@@ -1475,7 +1484,11 @@ export function injectWorkerSeoIntoHtml(
   const safeDesc = escapeHtml(payload.description);
   const safeCanonical = escapeHtml(payload.canonicalUrl);
   const safeOgImage = escapeHtml(payload.ogImage);
-  const safeRobots = escapeHtml(payload.robots);
+  const effectiveRobots =
+    payload.robots === 'index,follow'
+      ? 'index, follow, max-image-preview:large'
+      : payload.robots;
+  const safeRobots = escapeHtml(effectiveRobots);
 
   const jsonLdBlocks = payload.schemas
     .map(

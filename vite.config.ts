@@ -42,7 +42,8 @@ export default defineConfig(() => {
                 attrs: {
                   rel: 'preload',
                   as: 'image',
-                  href: '/src/assets/images/hero_cafedesk_interior_1794976059561.jpg',
+                  href: '/cafedesk-bengaluru-cafe-discovery.webp',
+                  type: 'image/webp',
                   fetchpriority: 'high',
                 },
                 injectTo: 'head',

@@ -586,9 +586,15 @@ export function useDocumentMeta(
       removeMeta('property', 'og:image:height');
     }
 
-    const robotsDirective =
+    const rawRobots =
       options?.robots ||
-      (options?.allowIndexing === false ? 'noindex,nofollow' : 'index,follow');
+      (options?.allowIndexing === false
+        ? 'noindex,nofollow'
+        : 'index, follow, max-image-preview:large');
+    const robotsDirective =
+      rawRobots === 'index,follow'
+        ? 'index, follow, max-image-preview:large'
+        : rawRobots;
     setOrCreateMeta('name', 'robots', robotsDirective);
 
     if (options?.googleSiteVerification?.trim()) {

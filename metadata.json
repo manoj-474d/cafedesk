@@ -1,6 +1,6 @@
 {
   "name": "CafeDesk",
-  "description": "Find your desk, find your cafe. Verified work and study-friendly cafes across Bengaluru with real WiFi speeds, plug points, noise levels, and cost details.",
+  "description": "Find your desk, find your affordable cafe. Verified work and study-friendly cafes across Bengaluru with real WiFi speeds, plug points, noise levels, and cost details.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

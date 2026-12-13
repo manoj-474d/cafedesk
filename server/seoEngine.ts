@@ -583,12 +583,16 @@ function buildSemanticSsrContainer(opts: {
   h1: string;
   kicker?: string;
   intro: string;
+  heroImage?: { src: string; alt: string };
   links: Array<{ label: string; href: string }>;
   places?: LocationItem[];
   faqs?: SeoFaqItem[];
 }): string {
   const kickerHtml = opts.kicker
     ? `<p style="font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:#92400e;margin:0 0 8px 0;">${escapeHtmlText(opts.kicker)}</p>`
+    : '';
+  const heroImgHtml = opts.heroImage
+    ? `<figure style="margin:16px 0;"><img src="${escapeHtmlAttr(opts.heroImage.src)}" alt="${escapeHtmlAttr(opts.heroImage.alt)}" width="300" height="300" style="border-radius:16px;display:block;max-width:100%;height:auto;" /></figure>`
     : '';
   const linksHtml =
     opts.links.length > 0
@@ -626,7 +630,7 @@ function buildSemanticSsrContainer(opts: {
           .join('')}</dl></section>`
       : '';
 
-  return `<main data-cafedesk-ssr="true" style="max-width:1120px;margin:0 auto;padding:32px 20px;font-family:system-ui,-apple-system,sans-serif;color:#1c1613;background:#faf7f2;">${kickerHtml}<h1 style="font-size:32px;line-height:1.2;margin:0 0 12px 0;">${escapeHtmlText(opts.h1)}</h1><p style="font-size:16px;line-height:1.6;color:#44403c;max-width:72ch;">${escapeHtmlText(opts.intro)}</p>${linksHtml}${placesHtml}${faqsHtml}</main>`;
+  return `<main data-cafedesk-ssr="true" style="max-width:1120px;margin:0 auto;padding:32px 20px;font-family:system-ui,-apple-system,sans-serif;color:#1c1613;background:#faf7f2;">${kickerHtml}<h1 style="font-size:32px;line-height:1.2;margin:0 0 12px 0;">${escapeHtmlText(opts.h1)}</h1>${heroImgHtml}<p style="font-size:16px;line-height:1.6;color:#44403c;max-width:72ch;">${escapeHtmlText(opts.intro)}</p>${linksHtml}${placesHtml}${faqsHtml}</main>`;
 }
 
 export function resolveRouteSeoHeadAndBody(
@@ -768,6 +772,10 @@ export function resolveRouteSeoHeadAndBody(
       ssrBodyHtml: buildSemanticSsrContainer({
         kicker: 'Bengaluru Cafe Discovery Platform',
         h1: homeH1,
+        heroImage: {
+          src: OFFICIAL_BRAND_IMAGE_PATH,
+          alt: OFFICIAL_BRAND_IMAGE_ALT,
+        },
         intro: homeDesc,
         links: popularLocalityLinks,
         places: publicGuestLocations.slice(0, 12),
@@ -1326,9 +1334,11 @@ export function injectSeoHeadAndBodyIntoHtml(
     /<meta\s+name=["']description["'][^>]*>/i,
     `<meta name="description" content="${escapeHtmlAttr(seo.description)}" />`
   );
+  const effectiveRobots =
+    seo.robots === 'index,follow' ? 'index, follow, max-image-preview:large' : seo.robots;
   upsertTag(
     /<meta\s+name=["']robots["'][^>]*>/i,
-    `<meta name="robots" content="${escapeHtmlAttr(seo.robots)}" />`
+    `<meta name="robots" content="${escapeHtmlAttr(effectiveRobots)}" />`
   );
   upsertTag(
     /<link\s+rel=["']canonical["'][^>]*>/i,
